@@ -41,4 +41,4 @@ See the [protocol and limitations](docs/evaluation.md). Do not use the preview w
 
 ## License
 
-Existing source and preview remain MIT (with third-party notices). The new artwork and mechanism note explicitly marked MITNC-1.0 use that separate source-available license. See [licensing scope](LICENSING.md).
+The existing MIT source and published Pi launcher keep their original licenses, including third-party notices. New original files marked MITNC-1.0, including the native adapter entry points, package and bundle manifests, and selected docs and artwork, are separately source-available under MITNC-1.0. See the [per-file licensing scope](LICENSING.md).
