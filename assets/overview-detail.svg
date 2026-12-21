@@ -17,7 +17,7 @@ text{font-family:system-ui,PingFang SC,Microsoft YaHei,sans-serif;fill:#142b43}.
 <rect x="690" y="110" width="220" height="73" rx="17" fill="#fff" stroke="#ccd8e5"/>
 <text x="800" y="155" class="label" text-anchor="middle">Native output</text>
 <rect x="660" y="231" width="279" height="94" rx="18" fill="#edf6ff" stroke="#a8cde7"/>
-<text x="799" y="287" class="label" text-anchor="middle">Short preview + artifact ID</text>
+<text x="799" y="287" class="label" text-anchor="middle">Preview + artifact ID</text>
 <rect x="1036" y="169" width="179" height="120" rx="20" fill="#e9f7f4" stroke="#9bcfc3"/>
 <text x="1125" y="238" class="label" text-anchor="middle">Pi context</text>
 <path d="M327 223H373" class="edge"/>
@@ -25,7 +25,7 @@ text{font-family:system-ui,PingFang SC,Microsoft YaHei,sans-serif;fill:#142b43}.
 <path d="M625 223V278H650" class="edge"/>
 <path d="M911 146H984V196H1026" class="edge"/>
 <path d="M940 279H982V259H1026" class="edge"/>
-<text x="648" y="137" class="tiny" text-anchor="middle">Short</text><text x="641" y="311" class="tiny" text-anchor="middle">Long</text>
+<text x="648" y="137" class="tiny" text-anchor="middle">Short</text><text x="650" y="347" class="tiny" text-anchor="middle">Long</text>
 <rect x="383" y="419" width="202" height="64" rx="16" fill="#fff" stroke="#acd4cb"/>
 <text x="484" y="460" class="label mint" text-anchor="middle">Redact &amp; cap</text>
 <rect x="660" y="413" width="279" height="88" rx="18" fill="#fff" stroke="#acd4cb"/>
@@ -34,6 +34,6 @@ text{font-family:system-ui,PingFang SC,Microsoft YaHei,sans-serif;fill:#142b43}.
 <path d="M588 451H651" class="query"/>
 <path d="M1126 290V415H948" class="query dash"/>
 <path d="M940 478H1201V299" class="query"/>
-<text x="1030" y="391" class="code" text-anchor="middle">archive_query</text><text x="1041" y="450" class="tiny" text-anchor="middle">artifact_id + query / range</text>
-<text x="996" y="519" class="tiny" text-anchor="middle">Bounded evidence window</text><text x="637" y="569" class="tiny" text-anchor="middle">Same session · no command rerun</text>
+<text x="1030" y="391" class="code" text-anchor="middle">archive_query</text><text x="1071" y="450" class="tiny" text-anchor="middle">artifact_id + query / range</text>
+<text x="1060" y="519" class="tiny" text-anchor="middle">Bounded evidence window</text><text x="637" y="569" class="tiny" text-anchor="middle">Same session · no command rerun</text>
 </svg>

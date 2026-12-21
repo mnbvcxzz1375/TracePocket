@@ -25,7 +25,7 @@ text{font-family:system-ui,PingFang SC,Microsoft YaHei,sans-serif;fill:#142b43}.
 <path d="M625 223V278H650" class="edge"/>
 <path d="M911 146H984V196H1026" class="edge"/>
 <path d="M940 279H982V259H1026" class="edge"/>
-<text x="648" y="137" class="tiny" text-anchor="middle">短输出</text><text x="641" y="311" class="tiny" text-anchor="middle">长输出</text>
+<text x="648" y="137" class="tiny" text-anchor="middle">短输出</text><text x="650" y="347" class="tiny" text-anchor="middle">长输出</text>
 <rect x="383" y="419" width="202" height="64" rx="16" fill="#fff" stroke="#acd4cb"/>
 <text x="484" y="460" class="label mint" text-anchor="middle">脱敏与限量</text>
 <rect x="660" y="413" width="279" height="88" rx="18" fill="#fff" stroke="#acd4cb"/>
@@ -34,6 +34,6 @@ text{font-family:system-ui,PingFang SC,Microsoft YaHei,sans-serif;fill:#142b43}.
 <path d="M588 451H651" class="query"/>
 <path d="M1126 290V415H948" class="query dash"/>
 <path d="M940 478H1201V299" class="query"/>
-<text x="1030" y="391" class="code" text-anchor="middle">archive_query</text><text x="1041" y="450" class="tiny" text-anchor="middle">归档 ID + 查询词 / 范围</text>
-<text x="996" y="519" class="tiny" text-anchor="middle">按预算返回证据窗口</text><text x="637" y="569" class="tiny" text-anchor="middle">同一会话 · 不重跑命令</text>
+<text x="1030" y="391" class="code" text-anchor="middle">archive_query</text><text x="1071" y="450" class="tiny" text-anchor="middle">归档 ID + 查询词 / 范围</text>
+<text x="1060" y="519" class="tiny" text-anchor="middle">按预算返回证据窗口</text><text x="637" y="569" class="tiny" text-anchor="middle">同一会话 · 不重跑命令</text>
 </svg>
