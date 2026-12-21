@@ -8,6 +8,9 @@
 | `assets/overview-detail.svg` | `LicenseRef-MITNC-1.0` |
 | `assets/overview-detail.zh-CN.svg` | `LicenseRef-MITNC-1.0` |
 | `docs/mechanism.md` | `LicenseRef-MITNC-1.0` |
+| `docs/native-preview.md`, `native/pi.ts`, root `package.json` | `LicenseRef-MITNC-1.0` |
+| `dsh/index.mjs`, `dsh/cordis.patch.yml`, `dsh/package.json` | `LicenseRef-MITNC-1.0` |
+| `native/verify-pi.py`, `native/verify-dsh.py`, `dsh/daemon-client.ts` | MIT (based on prior MIT fixtures/client) |
 
 旧版、现有源码和第三方依赖保留各自原许可；只有上面明确标记的新增原创内容适用 MITNC-1.0，后续新增文件也须逐项标记。
 

@@ -1,0 +1,11 @@
+{
+  "name":"tracepocket-dsh",
+  "version":"0.1.0-preview.2",
+  "private":true,
+  "license":"SEE LICENSE IN LICENSE.MITNC",
+  "type":"module",
+  "exports":"./index.mjs",
+  "engines":{"dsh":"=0.3.0-rc.4","node":"^24.22.3 || >=26.13.1"},
+  "dsh":{"bundle":{"patch":"./cordis.patch.yml"}},
+  "peerDependencies":{"@deepseek-ai/dsh-tools":"*"}
+}

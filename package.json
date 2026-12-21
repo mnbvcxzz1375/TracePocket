@@ -1,0 +1,12 @@
+{
+  "name": "tracepocket",
+  "version": "0.1.0-preview.2",
+  "private": true,
+  "license": "SEE LICENSE IN LICENSES/MITNC-1.0.txt",
+  "type": "module",
+  "description": "Reversible tool-output preview and local evidence readback for Pi",
+  "engines": {"node": ">=22.19"},
+  "keywords": ["pi-package"],
+  "peerDependencies": {"@earendil-works/pi-coding-agent": "*", "typebox": "*"},
+  "pi": {"extensions": ["./native/pi.ts"]}
+}
