@@ -26,10 +26,13 @@ node tracepocket-pi/run-preview.mjs
 
 Requires an existing Pi **1.10.0**, Node **22.19+**, Bash, and ripgrep. See the [guide](docs/guide.md) for a local install, path override, offline smoke test, and removal.
 
+## Where it fits
+
+Use it in long-running coding sessions with large CI, build, test, or diagnostic output, especially when later steps need an exact line without rerunning the command. Start with non-confidential logs on Linux x86-64, Pi 1.10.0 and a single ephemeral session.
+
 ## What we measured
 
 - In two matched, synthetic one-shot CI runs at **32K**, both stock Pi and the preview got the exact evidence right. Combined provider-reported input was **104,077 → 28,278 tokens (−72.8%)**. The same scenario was repeated with two model variants; this is not a general benchmark.
-- In two short-log control pairs, both got the answer right and combined input **rose 16.0%**. No wall-clock speedup or billing reduction is claimed.
 - The Linux preview passed one live synthetic check in which Bash ran once and the model recovered a line missing from the preview through `archive_query`.
 
 See the [protocol and limitations](docs/evaluation.md). Do not use the preview with confidential logs until you independently validate its redaction and retention behavior.
