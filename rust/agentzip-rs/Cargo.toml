@@ -1,0 +1,34 @@
+[package]
+name = "agentzip_rs"
+version = "0.1.0"
+edition = "2021"
+description = "AgentZip-LS: Lossless and Searchable Compression for Tokenized LLM Agent Context Streams"
+
+[lib]
+name = "agentzip_rs"
+crate-type = ["cdylib", "rlib"]
+
+[features]
+default = ["python"]
+python = ["dep:pyo3"]
+
+[dependencies]
+memchr = "2"
+pyo3 = { version = "0.23", features = ["extension-module"], optional = true }
+regex = "1"
+zstd = "0.13"
+blake3 = "1"
+crc32fast = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+roaring = "0.10"
+libc = "0.2"
+
+[dev-dependencies]
+proptest = "1"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1

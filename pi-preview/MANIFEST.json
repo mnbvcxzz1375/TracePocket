@@ -1,0 +1,12 @@
+{
+  "upstream_eval_commit": "5c9166de",
+  "upstream_rust_commit": "d7291725",
+  "upstream_track_a_commit": "90aa7ae3",
+  "pi_version": "1.10.0",
+  "fixture_platform": "Linux x86_64 (glibc 2.41)",
+  "required_glibc_symbol_max": "2.34",
+  "node_tested": "24.24.0",
+  "rust_compiler": "1.100.1",
+  "archive_scope": "single ephemeral process",
+  "project": "TracePocket"
+}

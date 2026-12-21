@@ -1,0 +1,72 @@
+# Rust dependency license inventory
+
+Resolved Cargo lockfile inventory (including test and platform-specific dependencies). Pi and TypeBox are not bundled binaries or vendored sources.
+
+- aho-corasick 1.1.5 : Unlicense OR MIT
+- arrayref 0.3.9 : BSD-2-Clause
+- arrayvec 0.7.7 : MIT OR Apache-2.0
+- autocfg 1.5.1 : Apache-2.0 OR MIT
+- bit-set 0.8.0 : Apache-2.0 OR MIT
+- bit-vec 0.8.0 : Apache-2.0 OR MIT
+- bitflags 2.13.0 : MIT OR Apache-2.0
+- blake3 1.8.5 : CC0-1.0 OR Apache-2.0 OR Apache-2.0 WITH LLVM-exception
+- bytemuck 1.25.0 : Zlib OR Apache-2.0 OR MIT
+- byteorder 1.5.0 : Unlicense OR MIT
+- cc 1.2.65 : MIT OR Apache-2.0
+- cfg-if 1.0.4 : MIT OR Apache-2.0
+- constant_time_eq 0.4.2 : CC0-1.0 OR MIT-0 OR Apache-2.0
+- cpufeatures 0.3.0 : MIT OR Apache-2.0
+- crc32fast 1.5.0 : MIT OR Apache-2.0
+- errno 0.3.14 : MIT OR Apache-2.0
+- fastrand 2.4.1 : Apache-2.0 OR MIT
+- find-msvc-tools 0.1.9 : MIT OR Apache-2.0
+- fnv 1.0.7 : Apache-2.0 / MIT
+- getrandom 0.3.4 : MIT OR Apache-2.0
+- getrandom 0.4.3 : MIT OR Apache-2.0
+- itoa 1.0.18 : MIT OR Apache-2.0
+- jobserver 0.1.34 : MIT OR Apache-2.0
+- libc 0.2.186 : MIT OR Apache-2.0
+- linux-raw-sys 0.12.1 : Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT
+- memchr 2.8.2 : Unlicense OR MIT
+- num-traits 0.2.19 : MIT OR Apache-2.0
+- once_cell 1.21.4 : MIT OR Apache-2.0
+- pkg-config 0.3.33 : MIT OR Apache-2.0
+- ppv-lite86 0.2.21 : MIT OR Apache-2.0
+- proc-macro2 1.0.106 : MIT OR Apache-2.0
+- proptest 1.11.0 : MIT OR Apache-2.0
+- quick-error 1.2.3 : MIT/Apache-2.0
+- quote 1.0.45 : MIT OR Apache-2.0
+- r-efi 5.3.0 : MIT OR Apache-2.0 OR LGPL-2.1-or-later
+- r-efi 6.0.0 : MIT OR Apache-2.0 OR LGPL-2.1-or-later
+- rand 0.9.4 : MIT OR Apache-2.0
+- rand_chacha 0.9.0 : MIT OR Apache-2.0
+- rand_core 0.9.5 : MIT OR Apache-2.0
+- rand_xorshift 0.4.0 : MIT OR Apache-2.0
+- regex 1.13.1 : MIT OR Apache-2.0
+- regex-automata 0.4.18 : MIT OR Apache-2.0
+- regex-syntax 0.8.11 : MIT OR Apache-2.0
+- roaring 0.10.12 : MIT OR Apache-2.0
+- rustix 1.1.4 : Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT
+- rusty-fork 0.3.1 : MIT/Apache-2.0
+- serde 1.0.228 : MIT OR Apache-2.0
+- serde_core 1.0.228 : MIT OR Apache-2.0
+- serde_derive 1.0.228 : MIT OR Apache-2.0
+- serde_json 1.0.150 : MIT OR Apache-2.0
+- shlex 2.0.1 : MIT OR Apache-2.0
+- syn 2.0.118 : MIT OR Apache-2.0
+- tempfile 3.27.0 : MIT OR Apache-2.0
+- thiserror 2.0.18 : MIT OR Apache-2.0
+- thiserror-impl 2.0.18 : MIT OR Apache-2.0
+- unarray 0.1.4 : MIT OR Apache-2.0
+- unicode-ident 1.0.24 : (MIT OR Apache-2.0) AND Unicode-3.0
+- wait-timeout 0.2.1 : MIT/Apache-2.0
+- wasip2 1.0.4+wasi-0.2.12 : Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT
+- windows-link 0.2.1 : MIT OR Apache-2.0
+- windows-sys 0.61.2 : MIT OR Apache-2.0
+- wit-bindgen 0.57.1 : Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT
+- zerocopy 0.8.52 : BSD-2-Clause OR Apache-2.0 OR MIT
+- zerocopy-derive 0.8.52 : BSD-2-Clause OR Apache-2.0 OR MIT
+- zmij 1.0.21 : MIT
+- zstd 0.13.3 : MIT
+- zstd-safe 7.2.4 : MIT OR Apache-2.0
+- zstd-sys 2.0.16+zstd.1.5.7 : MIT/Apache-2.0

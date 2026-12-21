@@ -1,0 +1,32 @@
+{
+  "name": "tracepocket-pi",
+  "version": "0.1.0-preview.1",
+  "private": true,
+  "description": "TracePocket reversible tool-output preview for Pi on Linux x86-64",
+  "type": "module",
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": "1.10.0"
+  },
+  "dependencies": {
+    "typebox": "1.3.27"
+  },
+  "pi": {
+    "extensions": [
+      "./extension.ts"
+    ]
+  },
+  "files": [
+    "*.ts",
+    "run-preview.mjs",
+    "bin",
+    "README.md",
+    "README.zh-CN.md",
+    "LICENSE",
+    "third-party",
+    "MANIFEST.json",
+    "verify-offline-task.py"
+  ]
+}
