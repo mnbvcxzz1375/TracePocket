@@ -4,7 +4,7 @@
 
 **工具输出很长，不必整段塞给模型；需要哪一行，就回读哪一段。**
 
-![TracePocket：工具输出生成短预览，原文存于本地归档，Pi 可按需回读证据窗口](assets/overview.zh-CN.svg)
+![TracePocket：工具输出生成短预览，原文存于本地归档，Pi 可按需回读证据窗口](assets/overview-detail.zh-CN.svg)
 
 TracePocket 是 AgentZip-LS 可回读工具输出插件的发布名。Pi 遇到过长的 Bash、read 或 grep 输出时，只把短预览交给模型。需要精确证据时，用 `archive_query` 从本地归档取回匹配的片段。短输出走 Pi 原路径。归档有大小上限和脱敏规则，不等于任意输出的逐字备份。
 
@@ -13,6 +13,8 @@ TracePocket 是 AgentZip-LS 可回读工具输出插件的发布名。Pi 遇到�
 | Linux x86-64，Pi 1.10.0 | 单次会话预览版 |
 | DeepSeek Harness（DSH） | 本版未提供 |
 | macOS / Windows 的 Pi 启动器 | 本版不支持 |
+
+查询字段、字节预算和失败回退见[机制说明](docs/mechanism.md)。
 
 ## 快速上手
 
@@ -34,3 +36,7 @@ node tracepocket-pi/run-preview.mjs
 - 单次在线验收中，Bash 只跑一次，模型通过 `archive_query` 找回首屏没有的原始证据行。
 
 这些结果不代表普遍提速、降低账单或提升准确率。完整口径见[实验说明](docs/evaluation.md)。单次会话结束后不支持按旧 ID 回读；请先用不含机密的日志验证。
+
+## 许可
+
+既有源码和预览版保留 MIT，并遵守第三方许可。新版图及机制说明中明确标注的原创内容单独适用 MITNC-1.0。详见[许可范围](LICENSING.md)。

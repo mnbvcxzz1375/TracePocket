@@ -1,0 +1,39 @@
+<!-- SPDX-License-Identifier: LicenseRef-MITNC-1.0; Copyright (c) 2026 TracePocket contributors -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 590" role="img" lang="en">
+<title>TracePocket overview</title>
+<desc>Short results pass through. Long results return a preview and an archive handle. A local Rust archive can supply a bounded search or slice to Pi in the same session.</desc>
+<defs><marker id="a" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M0 0L7 3.5L0 7Z" fill="#526780"/></marker><marker id="b" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M0 0L7 3.5L0 7Z" fill="#087d72"/></marker></defs>
+<style>
+text{font-family:system-ui,PingFang SC,Microsoft YaHei,sans-serif;fill:#142b43}.stage{font-size:21px;font-weight:700;fill:#54728b}.label{font-size:24px;font-weight:700}.sub{font-size:18px;fill:#526780}.tiny{font-size:17px;fill:#526780}.code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:22px;font-weight:650;fill:#096b63}.mint{fill:#096b63}.edge,.query{fill:none;stroke:#526780;stroke-width:3;stroke-linecap:round;stroke-linejoin:round;marker-end:url(#a)}.query{stroke:#087d72;marker-end:url(#b)}.dash{stroke-dasharray:7 7}
+</style>
+<rect x="1" y="1" width="1278" height="588" rx="26" fill="#fff" stroke="#dce6ef" stroke-width="2"/>
+<rect x="44" y="386" width="1192" height="146" rx="24" fill="#f2faf8"/>
+<path d="M66 84H1214" stroke="#dce6ef" stroke-width="2"/>
+<text x="70" y="59" class="stage" text-anchor="start">1  Capture</text><text x="476" y="59" class="stage" text-anchor="start">2  Preview</text><text x="918" y="59" class="stage" text-anchor="start">3  Read back</text>
+<rect x="66" y="163" width="260" height="120" rx="20" fill="#f3f6fa" stroke="#c9d7e5"/>
+<text x="196" y="215" class="label" text-anchor="middle">Bash / read / grep</text><text x="196" y="251" class="sub" text-anchor="middle">Native tool output</text>
+<rect x="383" y="184" width="202" height="78" rx="18" fill="#f3f6fa" stroke="#c9d7e5"/>
+<text x="484" y="230" class="label" text-anchor="middle">Size check</text>
+<rect x="690" y="110" width="220" height="73" rx="17" fill="#fff" stroke="#ccd8e5"/>
+<text x="800" y="155" class="label" text-anchor="middle">Native output</text>
+<rect x="660" y="231" width="279" height="94" rx="18" fill="#edf6ff" stroke="#a8cde7"/>
+<text x="799" y="287" class="label" text-anchor="middle">Short preview + artifact ID</text>
+<rect x="1036" y="169" width="179" height="120" rx="20" fill="#e9f7f4" stroke="#9bcfc3"/>
+<text x="1125" y="238" class="label" text-anchor="middle">Pi context</text>
+<path d="M327 223H373" class="edge"/>
+<path d="M586 223H625V146H680" class="edge"/>
+<path d="M625 223V278H650" class="edge"/>
+<path d="M911 146H984V196H1026" class="edge"/>
+<path d="M940 279H982V259H1026" class="edge"/>
+<text x="648" y="137" class="tiny" text-anchor="middle">Short</text><text x="641" y="311" class="tiny" text-anchor="middle">Long</text>
+<rect x="383" y="419" width="202" height="64" rx="16" fill="#fff" stroke="#acd4cb"/>
+<text x="484" y="460" class="label mint" text-anchor="middle">Redact &amp; cap</text>
+<rect x="660" y="413" width="279" height="88" rx="18" fill="#fff" stroke="#acd4cb"/>
+<text x="799" y="450" class="label mint" text-anchor="middle">Local Rust archive</text><text x="799" y="480" class="sub" text-anchor="middle">Search or slice</text>
+<path d="M625 279V369H483V410" class="query"/>
+<path d="M588 451H651" class="query"/>
+<path d="M1126 290V415H948" class="query dash"/>
+<path d="M940 478H1201V299" class="query"/>
+<text x="1030" y="391" class="code" text-anchor="middle">archive_query</text><text x="1041" y="450" class="tiny" text-anchor="middle">artifact_id + query / range</text>
+<text x="996" y="519" class="tiny" text-anchor="middle">Bounded evidence window</text><text x="637" y="569" class="tiny" text-anchor="middle">Same session · no command rerun</text>
+</svg>

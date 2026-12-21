@@ -4,7 +4,7 @@
 
 **Keep long tool output out of the prompt without losing the lines you need.**
 
-![TracePocket: tool output becomes a short preview; a local archive can return an exact window to Pi](assets/overview.svg)
+![TracePocket: tool output becomes a short preview; a local archive can return an exact window to Pi](assets/overview-detail.svg)
 
 TracePocket is the release name for the reversible tool-output preview from AgentZip-LS. In Pi, it intercepts large Bash, read, and grep results, shows a bounded preview, and exposes `archive_query` for precise, in-session readback. Short output uses the normal Pi path. The local archive is size-limited and applies redaction rules, so this is not a byte-for-byte backup of arbitrary output.
 
@@ -13,6 +13,8 @@ TracePocket is the release name for the reversible tool-output preview from Agen
 | Pi 1.10.0 on Linux x86-64 | Preview; one ephemeral session |
 | DeepSeek Harness (DSH) | Not available in this release |
 | macOS / Windows Pi launcher | Not supported in this release |
+
+For the query fields, budgets, and fallback behavior, see [How it works](docs/mechanism.md).
 
 ## Quick start
 
@@ -36,3 +38,7 @@ Use it in long-running coding sessions with large CI, build, test, or diagnostic
 - The Linux preview passed one live synthetic check in which Bash ran once and the model recovered a line missing from the preview through `archive_query`.
 
 See the [protocol and limitations](docs/evaluation.md). Do not use the preview with confidential logs until you independently validate its redaction and retention behavior.
+
+## License
+
+Existing source and preview remain MIT (with third-party notices). The new artwork and mechanism note explicitly marked MITNC-1.0 use that separate source-available license. See [licensing scope](LICENSING.md).
