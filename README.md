@@ -6,6 +6,8 @@
 
 ![Pi shows that login recovered while logout broke](assets/overview-detail.svg)
 
+[Watch the 56-second demo](assets/demo/TracePocket-YouTube.mp4) · [Captions](assets/demo/TracePocket-en.srt) · [Package checks](docs/validation.md)
+
 ## Try it
 
 Use Node 24.22.3+, Git, Rust, Cargo and a native C toolchain. Pi also needs Bash and ripgrep. Build once on the target machine.

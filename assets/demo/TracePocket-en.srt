@@ -1,0 +1,31 @@
+1
+00:00:00,000 --> 00:00:05,960
+Thousands of test lines just flew by. Which test actually failed?
+
+2
+00:00:06,000 --> 00:00:13,210
+TracePocket keeps long output local. In Pi, your model gets a short preview.
+
+3
+00:00:13,250 --> 00:00:20,210
+Here, the login test failed. Ask for that exact test to pull the error line back.
+
+4
+00:00:20,250 --> 00:00:27,210
+After a change, run the suite again. Compare one test across the two archive IDs.
+
+5
+00:00:27,250 --> 00:00:35,210
+Login passes now. But logout broke. These lookups needed no extra model calls.
+
+6
+00:00:35,250 --> 00:00:42,210
+On seventeen real test logs, both stock Pi and TracePocket answered every question correctly.
+
+7
+00:00:42,250 --> 00:00:49,210
+With caching off, input fell by eighty-two percent. It took two more model calls.
+
+8
+00:00:49,250 --> 00:00:56,210
+Find TracePocket on GitHub. Choose the plugin for your coding agent.

@@ -6,6 +6,8 @@
 
 ![原来登录失败，改动后变成退出登录失败](assets/overview-detail.zh-CN.svg)
 
+[观看 56 秒竖屏演示](assets/demo/TracePocket-Douyin.mp4) · [中文字幕](assets/demo/TracePocket-zh.srt) · [双端验收](docs/validation.md)
+
 ## 试一次
 
 使用 Node 24.22.3+、Rust、Cargo、C 工具链及 Git。Pi 需要 Bash 和 ripgrep。先在仓库根目录构建，安装代码不会替你下载可执行文件。
