@@ -1,31 +1,79 @@
 1
-00:00:00,000 --> 00:00:05,960
-Thousands of test lines just flew by. Which test actually failed?
+00:00:00,000 --> 00:00:03,000
+Thousands of test lines can flood your coding agent’s context.
 
 2
-00:00:06,000 --> 00:00:13,210
-TracePocket keeps long output local. In Pi, your model gets a short preview.
+00:00:03,000 --> 00:00:06,750
+In one benchmark, TracePocket cut input tokens by 82%.
 
 3
-00:00:13,250 --> 00:00:20,210
-Here, the login test failed. Ask for that exact test to pull the error line back.
+00:00:06,750 --> 00:00:08,500
+Two runs. One failure each.
 
 4
-00:00:20,250 --> 00:00:27,210
-After a change, run the suite again. Compare one test across the two archive IDs.
+00:00:08,500 --> 00:00:09,875
+Did your fix work?
 
 5
-00:00:27,250 --> 00:00:35,210
-Login passes now. But logout broke. These lookups needed no extra model calls.
+00:00:09,875 --> 00:00:11,875
+TracePocket keeps the log locally.
 
 6
-00:00:35,250 --> 00:00:42,210
-On seventeen real test logs, both stock Pi and TracePocket answered every question correctly.
+00:00:11,875 --> 00:00:13,917
+The model gets a 4 KiB preview.
 
 7
-00:00:42,250 --> 00:00:49,210
-With caching off, input fell by eighty-two percent. It took two more model calls.
+00:00:13,917 --> 00:00:15,375
+Look up login by name.
 
 8
-00:00:49,250 --> 00:00:56,210
-Find TracePocket on GitHub. Choose the plugin for your coding agent.
+00:00:15,375 --> 00:00:17,167
+Line 42 shows a 401.
+
+9
+00:00:17,167 --> 00:00:19,375
+Compare runs. Login now passes.
+
+10
+00:00:19,375 --> 00:00:20,917
+But logout just broke.
+
+11
+00:00:20,917 --> 00:00:24,083
+No test reruns. No extra model calls for these checks.
+
+12
+00:00:24,083 --> 00:00:26,750
+On 17 real logs, stock Pi and TracePocket
+
+13
+00:00:26,750 --> 00:00:28,083
+both got every answer right.
+
+14
+00:00:28,083 --> 00:00:31,333
+With caching off, input fell from 419,000 tokens
+
+15
+00:00:31,333 --> 00:00:32,833
+to 75,000.
+
+16
+00:00:32,833 --> 00:00:35,500
+The plugin used a smaller preview and two more calls.
+
+17
+00:00:35,500 --> 00:00:38,833
+With equal preview budgets, both the plugin and BM25
+
+18
+00:00:38,833 --> 00:00:40,000
+got 23 right.
+
+19
+00:00:40,000 --> 00:00:41,958
+TracePocket used four fewer calls.
+
+20
+00:00:41,958 --> 00:00:45,958
+Find TracePocket on GitHub for Pi and DeepSeek Harness.
