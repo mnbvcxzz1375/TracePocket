@@ -1,15 +1,16 @@
 {
-  "name": "tracepocket-pi",
+  "name": "dsh-tracepocket",
   "version": "0.2.0",
   "private": true,
-  "description": "Read back exact lines from long local Pi tool results",
+  "description": "Local tool previews and exact readback for Pi and DeepSeek Harness",
   "keywords": [
     "pi-package"
   ],
   "type": "module",
   "license": "MIT",
   "engines": {
-    "node": ">=24.22.3"
+    "node": ">=24.22.3",
+    "dsh": "0.4.0-rc.1"
   },
   "pi": {
     "extensions": [
@@ -38,6 +39,22 @@
   "scripts": {
     "build": "cargo build --locked --release --no-default-features --manifest-path rust/agentzip-rs/Cargo.toml --bin agentzip_pi_daemon",
     "pack:plugins": "npm run build && node scripts/pack.mjs",
-    "test": "node --test test/*.test.mjs"
-  }
+    "test": "node --test test/*.test.mjs",
+    "check:git": "node scripts/git-runtime.mjs --check",
+    "build:git": "node scripts/git-runtime.mjs --write"
+  },
+  "main": "./runtime/dsh/index.mjs",
+  "dsh": {
+    "bundle": {
+      "patch": "./dsh/cordis.patch.yml"
+    }
+  },
+  "files": [
+    "dsh/cordis.patch.yml",
+    "runtime",
+    "native",
+    "pi_extension/agentzip-truncation/*.ts",
+    "third-party",
+    "LICENSE"
+  ]
 }

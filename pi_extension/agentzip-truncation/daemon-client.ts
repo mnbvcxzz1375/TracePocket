@@ -150,6 +150,21 @@ export function resolveDaemonBinary(): string {
             return c;
         }
     }
+    // Git installs have neither a packaged bin/ nor a local Cargo build.
+    const platform = `${process.platform}-${process.arch}`;
+    const native = path.resolve(here, "../../native");
+    const file = path.join(native, platform, exe);
+    const manifest = path.join(native, "sha256.json");
+    if (fs.existsSync(manifest)) {
+        const expected = JSON.parse(fs.readFileSync(manifest, "utf8"))[platform];
+        if (typeof expected !== "string") {
+            throw new Error(`No prebuilt TracePocket daemon for ${platform}. Build locally with npm run build.`);
+        }
+        const hash = crypto.createHash("sha256").update(fs.readFileSync(file)).digest("hex");
+        if (hash !== expected) throw new Error(`TracePocket daemon checksum mismatch for ${platform}.`);
+        fs.accessSync(file, fs.constants.X_OK);
+        return file;
+    }
     throw new Error(
         `agentzip_pi_daemon binary not found. Checked: ${candidates.join(", ")}. Build with: cargo build --release --no-default-features --manifest-path rust/agentzip-rs/Cargo.toml --bin agentzip_pi_daemon`,
     );

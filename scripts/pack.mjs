@@ -16,7 +16,14 @@ for (const host of ['pi', 'dsh']) {
   const dir = resolve('dist', host)
   mkdirSync(dir + '/bin', {recursive:true})
   const entry = './runtime/core/index.mjs'
-  if (pi) spec.pi.extensions = [entry]
+  if (pi) {
+    spec.name = 'tracepocket-pi'
+    spec.description = 'Read back exact lines from long local Pi tool results'
+    delete spec.dsh
+    delete spec.engines.dsh
+    delete spec.main
+    spec.pi.extensions = [entry]
+  }
   else cpSync('dsh/cordis.patch.yml',dir+'/cordis.patch.yml')
   spec.os = [process.platform]
   spec.cpu = [process.arch]

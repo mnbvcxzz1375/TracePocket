@@ -4,3 +4,4 @@
 *.mjs text eol=lf
 *.md text eol=lf
 *.csv text eol=lf
+native/*/agentzip_pi_daemon* binary
