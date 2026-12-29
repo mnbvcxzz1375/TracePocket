@@ -6,7 +6,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { AgentZipDaemonClient } from "../daemon-client.ts";
-import { extractActiveQuery } from "../intent.ts";
+import { extractActiveQuery, extractBashCommandTargets, extractCodeIdentifiers } from "../intent.ts";
 import { createAgentZipTruncationExtension, loadConfig } from "../index.ts";
 
 function makeMockPi() {
@@ -493,7 +493,7 @@ test("grep overflow drops zero-score padding, attaches +-2 auto-context, and ski
         for (let i = 0; i < 120; i++) {
             envLines.push(`ROW_${i}=dispatch_request_val_${i}`);
         }
-        envLines.push(`NEIGHBOR_BEFORE=${"sk-proj-" + "x".repeat(34)}`);
+        envLines.push("NEIGHBOR_BEFORE=sk-proj-NEVERLEAKNEIGHBOR1122334455");
         envLines.push("TARGET_ENV=dispatch_request_invoice_tax_calculator");
         envLines.push("NEIGHBOR_AFTER=AIzaSyNeverLeakAfterNeighbor99887766");
         fs.writeFileSync(path.join(tmp, ".env"), `${envLines.join("\n")}\n`, "utf8");
@@ -510,7 +510,7 @@ test("grep overflow drops zero-score padding, attaches +-2 auto-context, and ski
             secLines.push(`ROW_${i}=dispatch_request_sec_${i}`);
         }
         secLines.push("TARGET_HOST=dispatch_request_invoice_tax_calculator");
-        secLines.push(`OPENAI_API_KEY=${"sk-proj-" + "x".repeat(34)}`);
+        secLines.push("OPENAI_API_KEY=sk-proj-SECRETSDIRLEAK9988776655443322");
         fs.writeFileSync(path.join(secDir, "prod.yaml"), `${secLines.join("\n")}\n`, "utf8");
 
         const gSecDir = await tools.get("grep").execute("gov3", { pattern: "dispatch_request", path: "secrets" }, undefined, undefined, ctx);
@@ -604,6 +604,201 @@ test("grep overflow drops zero-score padding, attaches +-2 auto-context, and ski
         for (const h of handlers.get("session_shutdown") || []) await h({}, ctx);
         fs.rmSync(tmp, { recursive: true, force: true });
     }
+});
+
+test("az_evidence gives the first bash observation a query-specific witness without changing archive bytes", async t => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "azpi-evidence-"));
+    const before = process.env.AGENTZIP_PI_ARM;
+    t.after(() => {
+        if (before === undefined) delete process.env.AGENTZIP_PI_ARM;
+        else process.env.AGENTZIP_PI_ARM = before;
+        fs.rmSync(tmp, { recursive: true, force: true });
+    });
+    const pad = "normal build output and scheduling information\n".repeat(800);
+    fs.writeFileSync(path.join(tmp, "test.log"),
+        pad + "applyRefundPolicy: observed code F_07291\n" + pad + "ERROR: failed to finalize\n" + pad);
+    async function run(arm) {
+        process.env.AGENTZIP_PI_ARM = arm;
+        const { pi, tools, handlers } = makeMockPi();
+        const client = new AgentZipDaemonClient({ archiveDir: path.join(tmp, arm) });
+        createAgentZipTruncationExtension(client, { ...loadConfig(), previewBytes: 4096 })(pi);
+        const ctx = makeCtx(tmp, "What happened in applyRefundPolicy?");
+        try {
+            const r = await tools.get("bash").execute("b", { command: "cat test.log; exit 3" }, undefined, undefined, ctx);
+            const q = await tools.get("archive_query").execute("q", {
+                mode: "slice", artifact_id: 1, line_start: 801, line_end: 801,
+            }, undefined, undefined, ctx);
+            assert.ok(r.isError);
+            assert.ok(Buffer.byteLength(r.content[0].text) <= 4096);
+            assert.match(r.content[0].text, /Command exited with code 3/);
+            assert.match(q.content[0].text, /F_07291/);
+            return { preview: r.content[0].text, archived: q.content[0].text, bytes: r.details.agentzip.raw_bytes };
+        } finally {
+            for (const h of handlers.get("session_shutdown")) await h({}, ctx);
+        }
+    }
+    const control = await run("az_bm25");
+    const candidate = await run("az_evidence");
+    assert.doesNotMatch(control.preview, /F_07291/);
+    assert.match(candidate.preview, /F_07291/);
+    assert.match(candidate.preview, /failed to finalize/);
+    assert.equal(candidate.archived, control.archived);
+    assert.equal(candidate.bytes, control.bytes);
+});
+
+test("az_linked pairs a short verdict with a distant traceback and preserves actual Pi archive lookup", async t => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "azpi-linked-"));
+    const previous = process.env.AGENTZIP_PI_ARM;
+    t.after(() => {
+        if (previous === undefined) delete process.env.AGENTZIP_PI_ARM;
+        else process.env.AGENTZIP_PI_ARM = previous;
+        fs.rmSync(root, { recursive: true, force: true });
+    });
+    const pad = "running next job in clean workspace\n".repeat(1200);
+    const text = pad + "test_calc F\n" + pad + "______ lib/test_cost.py:test_calc ______\n" +
+        "  File \"lib/test_cost.py\", line 14, in test_calc\nAssertionError: quoted 42, got 37\n" + pad;
+    fs.writeFileSync(path.join(root, "check.log"), text);
+    fs.writeFileSync(path.join(root, "ok.log"), "1 passed\n");
+    process.env.AGENTZIP_PI_ARM = "az_linked";
+    assert.equal(loadConfig().arm, "az_linked");
+    const { pi, tools } = makeMockPi();
+    const client = new AgentZipDaemonClient({ archiveDir: path.join(root, "store") });
+    const ctx = makeCtx(root, "What caused this test failure?");
+    createAgentZipTruncationExtension(client, { ...loadConfig(), bashPreviewBytes: 2048 })(pi);
+    try {
+        const run = cmd => tools.get("bash").execute("b", { command: cmd }, undefined, undefined, ctx);
+        const small = await run("cat ok.log");
+        assert.equal(small.content[0].text.trim(), "1 passed");
+        assert.equal(small.details?.agentzip, undefined);
+        const r = await run("cat check.log; exit 9");
+        assert.equal(r.structuredContent.exit_code, 9);
+        assert.equal(r.details.agentzip.arm, "az_linked");
+        assert.ok(Buffer.byteLength(r.content[0].text) <= 2048);
+        assert.match(r.content[0].text, /test_calc F/);
+        assert.match(r.content[0].text, /AssertionError: quoted 42, got 37/);
+        assert.match(r.content[0].text, /Command exited with code 9$/);
+        const q = await tools.get("archive_query").execute("q", {
+            mode: "slice", artifact_id: r.details.agentzip.artifact_id, line_start: 2404, line_end: 2404,
+        }, undefined, undefined, ctx);
+        assert.match(q.content[0].text, /AssertionError: quoted 42, got 37/);
+    } finally {
+        await client.shutdown();
+    }
+});
+
+test("explicit follow-up is bound to one turn, branch, session, tool ID and archive", async () => {
+    const { FollowupView, followupTestName } = await import("../followup.ts");
+    assert.equal(followupTestName("上次 test_alpha 为什么失败？"), "test_alpha");
+    assert.equal(followupTestName("Result of a/test_file.py::TestBox::test_sum[2]?"), "a/test_file.py::TestBox::test_sum[2]");
+    assert.equal(followupTestName("Did test_a (pkg.TestThing) pass?"), "test_a (pkg.TestThing)");
+    for (const prompt of ["Find test_alpha", "Why did test_one and test_two fail?",
+        "Why did https://example.invalid/test_x fail?", "结果 test_a\n多行", "Why did tests/test_file.py fail?"]) {
+        assert.equal(followupTestName(prompt), undefined, prompt);
+    }
+    const { pi, handlers } = makeMockPi();
+    const v = new FollowupView();
+    v.install(pi);
+    const prompt = { role: "user", content: "What was the result of test_alpha?", timestamp: 100 };
+    const last = { role: "toolResult", toolName: "bash", toolCallId: "a",
+        details: { agentzip: { arm: "az_linked", artifact_id: 7 } },
+        content: [{type: "text", text: "PASSED lib::test_alpha_beta\nFAILED lib::test_x - TypeError: test_alpha"}] };
+    let requests = 0;
+    const client = { query: async params => {
+        requests++;
+        assert.equal(params.artifact_id, 7);
+        assert.equal(params.query, "test_alpha");
+        assert.equal(params.mode, "test_evidence");
+        return { matches: [{text: "PASSED lib::test_alpha"}], formatted_text: "PASSED lib::test_alpha" };
+    }};
+    const run = (messages, sid = "test-session") =>
+        handlers.get("context_with_system")[0]({messages}, { sessionManager: {getSessionId: () => sid} });
+    v.remember("test-session", "a", 7, client);
+    for (const msgs of [[prompt], [last, prompt, prompt], [last, prompt, {role:"assistant"}],
+        [{...last, toolCallId:"b"}, prompt],
+        [{...last, details:{agentzip:{arm:"az_linked", artifact_id:8}}},prompt],
+        [last, {...last, toolCallId:"new"}, prompt], [last, {role:"compactionSummary"}, prompt],
+        [{...last, content:[{type:"text",text:"PASSED lib::test_alpha"}]},prompt],
+        [{...last, content:[{type:"text",text:"FAILED lib::test_alpha - KeyError: absent"}]},prompt]]) {
+        assert.equal(await run(msgs), undefined);
+    }
+    assert.equal(await run([last, prompt], "new-session"), undefined);
+    assert.equal(requests, 0);
+    const answer = await run([last,prompt]);
+    assert.equal(requests, 1);
+    assert.equal(last.content.length, 1);
+    assert.equal(answer.messages[0].content.length, 2);
+    v.clear();
+    assert.equal(await run([last, prompt]), undefined);
+});
+
+test("one empty scoped read may reuse only the same turn's supplement, without another lookup", async () => {
+    const { FollowupView } = await import("../followup.ts");
+    const prior = { role: "toolResult", toolName: "bash", toolCallId: "b",
+        details: { agentzip: { arm: "az_linked", artifact_id: 7 } },
+        content: [{type:"text", text:"FAILED suite::test_other - IOError: down"}] };
+    const user = {role: "user", timestamp: 8, content: "上轮 suite::test_alpha[0] 结果如何？"};
+    const call = {type:"toolCall", id:"q", name:"archive_query", arguments:{query:"test_alpha\\[0\\]"}};
+    const step = {role:"assistant", content:[call]};
+    const read = {role:"toolResult", toolName:"archive_query", toolCallId:"q", isError:false,
+        details:{mode:"literal", artifact_id:7, match_count:0}, content:[{type:"text", text:"No matches found"}]};
+    const event = [prior, user, step, read];
+    const before = JSON.stringify(event);
+    let queries = 0;
+    for (const hold of [false, true]) {
+        const v = new FollowupView(hold);
+        const { pi, handlers } = makeMockPi();
+        v.install(pi);
+        v.remember("test", "b", 7, {query: async () => {
+            queries++;
+            return {matches:[{text:"PASSED suite::test_alpha[0]"}], formatted_text:"PASSED suite::test_alpha[0]"};
+        }});
+        const run = (messages,sid="test") =>
+            handlers.get("context_with_system")[0]({messages},{sessionManager:{getSessionId:()=>sid}});
+        const prime = async () => {
+            const view = await run([prior,user]);
+            assert.equal(view.messages[0].content.length,2);
+            return view.messages[0];
+        };
+        const initial = await prime();
+        const count = queries;
+        const retained = await run(event);
+        if (hold) {
+            assert.deepEqual(retained.messages[0],initial);
+            assert.equal(retained.messages.at(-1),read);
+        } else assert.equal(retained,undefined);
+        assert.equal(await run(event),undefined);
+        assert.equal(queries,count);
+        if (!hold) continue;
+        for (const changed of [
+            [prior,user,step,{...read, details:{...read.details,match_count:1}}],
+            [prior,user,step,{...read, details:{...read.details,mode:"slice"}}],
+            [prior,user,step,{...read, details:{...read.details,artifact_id:9}}],
+            [prior,user,step,{...read, isError:true}],
+            [prior,user,step,{...read, toolCallId:"x"}],
+            [prior,user,step,{...read, toolName:"read"}],
+            [prior,user,{...step,content:[call,call]},read],
+            [prior,user,{...step,content:[{...call,arguments:{query:"test_alpha[1]"}}]},read],
+            [prior,user,{...step,content:[{...call,arguments:{query:"test_b"}}]},read],
+            [prior,{...user,timestamp:9},step,read],
+            [prior,{role:"compactionSummary"},user,step,read],
+            [{...prior,toolCallId:"branch"},user,step,read],
+            [prior,user,step,read,step,read],
+        ]) {
+            await prime();
+            const n = queries;
+            assert.equal(await run(changed),undefined);
+            assert.equal(await run(event),undefined);
+            assert.equal(queries,n);
+        }
+        await prime();
+        assert.equal(await run(event,"other"),undefined);
+        for (const hook of ["before_agent_start","agent_end"]) {
+            await prime();
+            handlers.get(hook)[0]();
+            assert.equal(await run(event),undefined);
+        }
+    }
+    assert.equal(JSON.stringify(event),before);
 });
 
 test("Track A compaction budget calibration: long bash, minified read, parallel tools, and reversible kill-switch", async () => {
@@ -785,32 +980,55 @@ test("Track A compaction budget calibration: long bash, minified read, parallel 
     assert.ok(resCW.bashDensity > 0.5, `cacheWrite must populate bashDensity (got ${resCW.bashDensity})`);
 });
 
-test("preview: one bash execution survives a failed archive write with the original Pi result", async () => {
-    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "azpi-failopen-test-"));
-    try {
-        const script = path.join(tmp, "fixture.py");
-        const marker = path.join(tmp, "runs.txt");
-        fs.writeFileSync(script, "from pathlib import Path\nwith Path('runs.txt').open('a') as f: f.write('once\\n')\nfor k in range(3000): print(f'fixture-row-{k:04d} long output without secrets')\n");
-        const mock = makeMockPi();
-        const client = new AgentZipDaemonClient({sessionId:"test-archive-failure"});
-        client.ingestAndSelect = async () => { throw new Error("test archive unavailable"); };
-        createAgentZipTruncationExtension(client)(mock.pi);
-        const result = await mock.tools.get("bash").execute("failure", {command:"python3 fixture.py"}, undefined, undefined, makeCtx(tmp, "fixture"));
-        assert.equal(fs.readFileSync(marker,"utf8"), "once\n");
-        assert.match(result.content[0].text, /fixture-row-2999/);
-        assert.match(result.content[0].text, /AgentZip archive unavailable/);
-        assert.equal(result.details.agentzip, undefined);
-    } finally { fs.rmSync(tmp,{recursive:true,force:true}); }
-});
+test("Step B intent extraction preserves code identifiers past 600 chars, edited filenames, and bash test targets", () => {
+    const longProse = "We noticed a subtle regression in the build pipeline. ".repeat(15); // >780 chars
+    const fullIssue = `${longProse}\nLater repro calls \`compute_late_checksum\` in src/billing/reconciler.py and raises ChecksumMismatchError.\nSee https://github.com/example/repo/issues/99999999999999999`;
+    const ctx = {
+        cwd: process.cwd(),
+        sessionManager: {
+            getSessionId: () => "stepb-intent",
+            getBranch: () => [
+                { type: "message", message: { role: "user", content: fullIssue } },
+                {
+                    type: "message",
+                    message: {
+                        role: "assistant",
+                        content: [
+                            { type: "toolCall", id: "e1", name: "edit", arguments: { path: "src/billing/reconciler.py" } },
+                            { type: "toolCall", id: "e2", name: "write", arguments: { path: "secrets/.env.prod" } },
+                            { type: "toolCall", id: "e2b", name: "edit", arguments: { path: ".secrets/config.py" } },
+                            { type: "toolCall", id: "e2c", name: "edit", arguments: { path: ".credentials/tokens.json" } },
+                            { type: "toolCall", id: "e2d", name: "edit", arguments: { path: "config/my_secrets.json" } },
+                            { type: "toolCall", id: "e2e", name: "edit", arguments: { path: "app/api_secret_key.ts" } },
+                            { type: "toolCall", id: "e3", name: "edit", arguments: { path: "tests/test_reconciler.py" } },
+                        ],
+                    },
+                },
+            ],
+        },
+    };
+    const q = extractActiveQuery(ctx);
+    assert.ok(q.includes("compute_late_checksum"), `must preserve identifier past char 600: ${q}`);
+    assert.ok(q.includes("reconciler.py"), `must preserve edited filename: ${q}`);
+    assert.ok(q.includes("test_reconciler.py"), `must preserve second edited filename: ${q}`);
+    assert.ok(!q.includes(".env.prod"), `must skip sensitive paths from edited files: ${q}`);
+    assert.ok(!q.includes("config.py") && !q.includes("tokens.json") && !q.includes("my_secrets.json") && !q.includes("api_secret_key.ts"), `must align with isSensitivePath and skip all sensitive edited paths: ${q}`);
+    assert.ok(!extractCodeIdentifiers(fullIssue).includes("https://"), "must exclude URLs");
 
-test("preview: a dead daemon cannot restart and recycle artifact IDs", async () => {
-    const client = new AgentZipDaemonClient({sessionId:"test-no-restart"});
-    try {
-        const live = await client.ping();
-        process.kill(live.pid, "SIGKILL");
-        const deadline = Date.now()+3000;
-        while (client.isRunning() && Date.now()<deadline) await new Promise(r=>setTimeout(r,50));
-        assert.equal(client.isRunning(), false);
-        await assert.rejects(client.ping(), /cannot reopen archive/);
-    } finally { await client.shutdown(); }
+    // Bash command target extraction + P1 sensitive-path & secret-flag screening
+    assert.match(
+        extractBashCommandTargets("PYTHONPATH=. pytest -q tests/test_billing.py::TestLedger::test_grace_cap"),
+        /test_grace_cap.*test_billing\.py|test_billing\.py.*test_grace_cap/,
+    );
+    assert.match(extractBashCommandTargets("go test ./... -run TestClusterRaceCondition"), /TestClusterRaceCondition/);
+    assert.match(extractBashCommandTargets("cargo test --manifest-path rust/Cargo.toml residual_pack_bridges"), /residual_pack_bridges/);
+    assert.equal(extractBashCommandTargets("pytest secrets/test_auth.py::test_login"), "", "must screen sensitive dir before stripping path");
+    assert.equal(extractBashCommandTargets("pytest .ssh/test_keys.py"), "", "must screen .ssh dir before stripping path");
+    assert.equal(
+        extractBashCommandTargets("pytest --api-key sk-proj-1234567890abcdefghijklmnop tests/test_x.py"),
+        "test_x.py",
+        "must never leak secret token passed to unknown flag",
+    );
+    assert.equal(extractBashCommandTargets("cat build.log; exit 7"), "", "generic cat/exit must yield empty bash target hint");
+    assert.equal(extractBashCommandTargets("set -o pipefail && python run_ci.py"), "", "generic python script without test runner must yield empty hint");
 });

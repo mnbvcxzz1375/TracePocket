@@ -904,13 +904,9 @@ impl LiteralIndex {
             }
         }
         // Trim any incomplete trailing multi-byte UTF-8 sequence so output is always valid UTF-8
-        while !out.is_empty() && std::str::from_utf8(&out).is_err() {
-            let err = std::str::from_utf8(&out).unwrap_err();
+        if let Err(err) = std::str::from_utf8(&out) {
             if err.error_len().is_none() {
                 out.truncate(err.valid_up_to());
-                break;
-            } else {
-                break;
             }
         }
         out

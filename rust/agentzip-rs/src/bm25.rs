@@ -463,6 +463,19 @@ fn bash_error_matcher() -> &'static BashErrorMatcher {
     })
 }
 
+// Unicode word boundaries in the exact matcher can force a much slower engine
+// even on a long UTF-8 line containing no signal. Dropping these zero-width
+// assertions only *widens* the language of the current positive patterns.
+// A hit always goes through the original matcher, with Unicode rules intact.
+fn unicode_error_candidates() -> &'static RegexSet {
+    static RELAXED: OnceLock<RegexSet> = OnceLock::new();
+    RELAXED.get_or_init(|| {
+        let exact = &bash_error_matcher().set;
+        RegexSet::new(exact.patterns().iter().map(|s| s.replace(r"\b", "")))
+            .expect("valid boundary-free candidate regex set")
+    })
+}
+
 /// Multi-language, fast-reject line-level error weight for `bash` logs.
 /// Zero-allocation fast path rejects ~95%+ of non-error lines in a single DFA pass.
 /// Suppresses passing/skipped runner verdicts (case-sensitively, never overriding hard failures),
@@ -480,6 +493,9 @@ pub fn bash_line_error_weight(line: &str) -> f64 {
     }
     let m = bash_error_matcher();
     let body = strip_iso_ts_prefix(trimmed);
+    if !body.is_ascii() && !unicode_error_candidates().is_match(body) {
+        return 0.0;
+    }
 
     // Zero-allocation fast reject: ~95%+ of log lines never match any error pattern.
     // (`path_tok_re` only replaces filename tokens with `FILE`, which cannot turn a non-match into a match.)
@@ -1014,6 +1030,46 @@ mod tests {
         ];
         let ranked = score_segments_bm25("pytest auth tests", &docs, "bash");
         assert_eq!(ranked[0].0, 2, "traceback chunk must rank #1: {:?}", ranked);
+    }
+
+    #[test]
+    fn unicode_candidates_never_replace_the_exact_verdict() {
+        let exact = &bash_error_matcher().set;
+        let relaxed = unicode_error_candidates();
+        // If patterns evolve, do not erase an escaped literal or character
+        // class instead of a positive boundary assertion.
+        assert!(exact.patterns().iter().all(|p| !p.contains(r"\\b")));
+        for context in ["🌏", "用户", "é", "\u{2003}", " /", "‐"] {
+            for clue in [
+                "error[E123]",
+                "FAIL:",
+                "panicKed at",
+                "ValueError",
+                "out of memory",
+                "E   assert x",
+                "aſſertion error",
+                "• [failed]",
+                "failed test::x",
+                "npm ERR!",
+                "race detected during execution",
+                "exit status 2",
+                "not found",
+            ] {
+                for line in [
+                    format!("{context}{clue}"),
+                    format!("{clue}{context}"),
+                    format!("{context} {clue} "),
+                ] {
+                    let hits = relaxed.matches(&line);
+                    assert!(
+                        exact.matches(&line).iter().all(|i| hits.matched(i)),
+                        "{line}"
+                    );
+                }
+            }
+        }
+        assert_eq!(bash_line_error_weight("🧪 timeout exceeded中文"), 0.0);
+        assert!(bash_line_error_weight("中文： ValueError: 溢出") > 0.0);
     }
 
     #[test]

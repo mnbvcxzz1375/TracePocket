@@ -1,0 +1,43 @@
+{
+  "name": "tracepocket-pi",
+  "version": "0.2.0",
+  "private": true,
+  "description": "Read back exact lines from long local Pi tool results",
+  "keywords": [
+    "pi-package"
+  ],
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=24.22.3"
+  },
+  "pi": {
+    "extensions": [
+      "./pi_extension/agentzip-truncation/diagnostics.ts"
+    ]
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": "*",
+    "typebox": "*"
+  },
+  "peerDependenciesMeta": {
+    "@earendil-works/pi-coding-agent": {
+      "optional": true
+    },
+    "typebox": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@deepseek-ai/dsh-tools": "0.4.0-rc.1",
+    "@deepseek-ai/dsh-tool-registry-native": "0.4.0-rc.1",
+    "@deepseek-ai/cordis": "~4.3.0",
+    "esbuild": "0.27.4",
+    "typebox": "1.3.27"
+  },
+  "scripts": {
+    "build": "cargo build --locked --release --no-default-features --manifest-path rust/agentzip-rs/Cargo.toml --bin agentzip_pi_daemon",
+    "pack:plugins": "npm run build && node scripts/pack.mjs",
+    "test": "node --test test/*.test.mjs"
+  }
+}

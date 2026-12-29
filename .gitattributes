@@ -1,0 +1,6 @@
+*.mp4 binary
+*.png binary
+*.svg text eol=lf
+*.mjs text eol=lf
+*.md text eol=lf
+*.csv text eol=lf

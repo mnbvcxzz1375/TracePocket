@@ -1,44 +1,46 @@
 # TracePocket
 
-[简体中文](README.zh-CN.md) · [Install and verify](docs/guide.md) · [Evaluation](docs/evaluation.md)
+[简体中文](README.zh-CN.md) · [Install and remove](docs/guide.md) · [Measurements and pricing](docs/evaluation.md)
 
-**Keep long tool output out of the prompt without losing the lines you need.**
+**One failure before the patch. One after. Did the same test fail?** TracePocket keeps long tool output locally and sends a short preview to the model. Look up the exact line or compare a named test across runs.
 
-![TracePocket: tool output becomes a short preview; a local archive can return an exact window to Pi](assets/overview-detail.svg)
+![Pi shows that login recovered while logout broke](assets/overview-detail.svg)
 
-TracePocket is the release name for the reversible tool-output preview from AgentZip-LS. In Pi, it intercepts large Bash, read, and grep results, shows a bounded preview, and exposes `archive_query` for precise, in-session readback. Short output uses the normal Pi path. The local archive is size-limited and applies redaction rules, so this is not a byte-for-byte backup of arbitrary output.
+## Try it
 
-| Integration | Status |
-|---|---|
-| Pi 1.10.0 on Linux x86-64 | Preview; one ephemeral session |
-| DeepSeek Harness (DSH) | Not available in this release |
-| macOS / Windows Pi launcher | Not supported in this release |
-
-For the query fields, budgets, and fallback behavior, see [How it works](docs/mechanism.md).
-
-## Quick start
-
-Download the Linux x86-64 tarball and checksum from [Releases](https://github.com/mnbvcxzz1375/TracePocket/releases). Verify the checksum, extract it, and run:
+Use Node 24.22.3+, Git, Rust, Cargo and a native C toolchain. Pi also needs Bash and ripgrep. Build once on the target machine.
 
 ```sh
-sha256sum -c SHA256SUMS
-tar -xzf tracepocket-pi-0.1.0-preview.1-linux-x64.tar.gz
-node tracepocket-pi/run-preview.mjs
+git clone https://github.com/mnbvcxzz1375/TracePocket.git
+cd TracePocket
+npm ci --ignore-scripts
+npm run pack:plugins
 ```
 
-Requires an existing Pi **1.10.0**, Node **22.19+**, Bash, and ripgrep. See the [guide](docs/guide.md) for a local install, path override, offline smoke test, and removal.
+- **Pi** — Try `pi -ne -e ./pi_extension/agentzip-truncation/diagnostics.ts` or register this checkout with `pi install -l ./`. The diagnostic preset selects linked evidence. The lower-level `index.ts` still defaults to BM25.
+- **DeepSeek Harness** — Run `dsh plugin --profile demo add ./dist/dsh-tracepocket-0.2.0.tgz` and restart that profile. Use `tracepocket_read` to search retained text. The slash commands below are specific to Pi.
 
-## Where it fits
+## Find the line in Pi
 
-Use it in long-running coding sessions with large CI, build, test, or diagnostic output, especially when later steps need an exact line without rerunning the command. Start with non-confidential logs on Linux x86-64, Pi 1.10.0 and a single ephemeral session.
+Run an approved test suite. Use the archive IDs printed in its previews. Here is an excerpt from two runs of a small demo fixture.
 
-## What we measured
+```text
+/az-check 1 test_api.py::test_login
+/az-compare 1 2 test_api.py::test_logout
 
-- In two matched, synthetic one-shot CI runs at **32K**, both stock Pi and the preview got the exact evidence right. Combined provider-reported input was **104,077 → 28,278 tokens (−72.8%)**. The same scenario was repeated with two model variants; this is not a general benchmark.
-- The Linux preview passed one live synthetic check in which Bash ran once and the model recovered a line missing from the preview through `archive_query`.
+artifact_id=1 L46 PASSED → artifact_id=2 L2647 FAILED
+```
 
-See the [protocol and limitations](docs/evaluation.md). Do not use the preview with confidential logs until you independently validate its redaction and retention behavior.
+These local commands make no extra model calls and never rerun the suite. Try `/az-failures 1` for pytest groups or `/az-unittest` for the latest verifiable unittest summary. Short outputs usually have no archive.
 
-## License
+## How much input did it save?
 
-Existing source and preview remain MIT (with third-party notices). The new artwork and mechanism note explicitly marked MITNC-1.0 use that separate source-available license. See [licensing scope](LICENSING.md).
+![17 correct answers each, 82.1 percent less input with prefix caching off](assets/overview.svg)
+
+On 17 Django logs that fit the stock context budget, Qwen3.5-27B input fell from 419,147 to 75,175 tokens. Calls rose from 51 to 53. The preview budgets differed and prefix caching was off.
+
+A separate OpenCode adapter compared BM25 and the current summary selector at the same 4 KiB limit. Qwen scored 23/24 in both arms with 74 → 70 calls. On DeepSeek Flash, both cached and uncached input fell, but the score slipped from 23 to 22. Illustrative token costs were $0.01064 and $0.00892 across 24 tasks. This is neither a measured bill nor an equal-quality discount. [Inspect the cache, output and reasoning breakdown](docs/evaluation.md).
+
+## Scope
+
+Archives have size and lifetime limits. Redaction is best effort. Keep confidential material out. Neither entry point automatically edits your project. Pre-write verification requires a separately authorized host with an isolated runner. [How it works](docs/mechanism.md) · [Licensing scope](LICENSING.md)

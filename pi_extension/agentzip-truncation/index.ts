@@ -17,14 +17,39 @@ import {
 import { Type } from "typebox";
 import { AgentZipDaemonClient, type GrepMatchPayload } from "./daemon-client.ts";
 import { calibrateCompactionPreparation } from "./compaction-calibration.ts";
-import { extractActiveQuery } from "./intent.ts";
+import { FollowupView } from "./followup.ts";
+import { RepairFocus } from "./repair-focus.ts";
+import { FailureGroups } from "./failure-groups.ts";
+import { UnittestFocus } from "./unittest-focus.ts";
+import type { RepairVerifier } from "./repair-check.ts";
+export type { RepairVerifier } from "./repair-check.ts";
+export { installTrialEdit, type SourceSnapshot, type TrialEditHost, type TrialOutcome, type TrialPresentation } from "./trial-edit.ts";
+import { extractActiveQuery, extractBashCommandTargets } from "./intent.ts";
 
 const GREP_MAX_LINE_LENGTH = 500;
 const DEFAULT_GREP_LIMIT = 100;
 
 export interface ExtensionConfig {
-    arm: "baseline" | "az_naive" | "az_bm25";
+    arm: "baseline" | "az_naive" | "az_bm25" | "az_evidence" | "az_linked";
     previewBytes: number;
+    /** Run small-budget bash comparisons without also shrinking read/grep. */
+    bashPreviewBytes?: number;
+    /** For az_linked only: prioritize an exact test verdict on a scoped literal read. */
+    linkedLookup?: boolean;
+    /** Experimental exact-name readback on the immediately following user turn. */
+    followupTest?: boolean;
+    /** Keep that excerpt for one matching empty literal read in the same turn. */
+    followupHold?: boolean;
+    /** Narrow only a provable named test in a request-local tool copy. */
+    repairFocus?: boolean;
+    literalGuidance?: "off" | "before" | "after";
+    testTitles?: boolean;
+    /** Expose an explicit paged overview of distinct repeated test messages. */
+    failureGroups?: boolean;
+    /** A one-turn, counts-only view for an explicit aggregate question. */
+    countFocus?: boolean;
+    /** Verify a single unittest footer in the complete recent bash archive. */
+    unittestFocus?: boolean;
     grepWindowBytes: number;
     grepArchiveCapBytes: number;
     readArchiveCapBytes: number;
@@ -37,7 +62,8 @@ export interface ExtensionConfig {
 export function loadConfig(): ExtensionConfig {
     const rawArm = (process.env.AGENTZIP_PI_ARM || "az_bm25").trim().toLowerCase();
     const arm: ExtensionConfig["arm"] =
-        rawArm === "baseline" || rawArm === "az_naive" || rawArm === "az_bm25"
+        rawArm === "baseline" || rawArm === "az_naive" || rawArm === "az_bm25" ||
+        rawArm === "az_evidence" || rawArm === "az_linked"
             ? rawArm
             : "az_bm25";
     const intEnv = (name: string, fallback: number, minVal: number) => {
@@ -55,6 +81,17 @@ export function loadConfig(): ExtensionConfig {
     return {
         arm,
         previewBytes: intEnv("AGENTZIP_PREVIEW_BYTES", 12 * 1024, 512),
+        bashPreviewBytes: intEnv("AGENTZIP_BASH_PREVIEW_BYTES", 0, 512) || undefined,
+        linkedLookup: boolEnv("AGENTZIP_LINKED_LOOKUP", true),
+        followupTest: boolEnv("AGENTZIP_FOLLOWUP_TEST", false),
+        followupHold: boolEnv("AGENTZIP_FOLLOWUP_HOLD", false),
+        repairFocus: boolEnv("AGENTZIP_REPAIR_FOCUS", false),
+        literalGuidance: process.env.AGENTZIP_LITERAL_GUIDANCE === "before" ? "before" :
+            process.env.AGENTZIP_LITERAL_GUIDANCE === "after" ? "after" : "off",
+        testTitles: boolEnv("AGENTZIP_TEST_TITLES", false),
+        failureGroups: boolEnv("AGENTZIP_FAILURE_GROUPS", false),
+        countFocus: boolEnv("AGENTZIP_COUNT_FOCUS", false),
+        unittestFocus: boolEnv("AGENTZIP_UNITTEST_FOCUS", false),
         grepWindowBytes: intEnv("AGENTZIP_GREP_WINDOW_BYTES", 500, 64),
         grepArchiveCapBytes: intEnv("AGENTZIP_GREP_ARCHIVE_CAP_BYTES", 2 * 1024 * 1024, 64 * 1024),
         readArchiveCapBytes: intEnv("AGENTZIP_READ_ARCHIVE_CAP_BYTES", 10 * 1024 * 1024, 64 * 1024),
@@ -594,16 +631,14 @@ const bashParamsSchemaBase = Type.Object({
     timeout: Type.Optional(Type.Number({ description: "Timeout in seconds (optional, no default timeout)" })),
 });
 
-const archiveQuerySchema = Type.Object({
-    mode: Type.Union([
-        Type.Literal("literal"),
-        Type.Literal("regex"),
-        Type.Literal("bm25"),
-        Type.Literal("slice"),
-    ], {
-        description: "literal | regex | bm25 | slice",
-    }),
-    query: Type.Optional(Type.String({ description: "Pattern for literal/regex/bm25" })),
+const baseModes = [Type.Literal("literal"), Type.Literal("regex"), Type.Literal("bm25"), Type.Literal("slice")] as const;
+const archiveQuerySchema = (tests: boolean) => Type.Object({
+    mode: tests
+        ? Type.Union([...baseModes, Type.Literal("test")], {
+            description: "test for one exact test name with artifact_id | literal | regex | bm25 | slice",
+        })
+        : Type.Union([...baseModes], { description: "literal | regex | bm25 | slice" }),
+    query: Type.Optional(Type.String({ description: tests ? "Exact test name or search pattern" : "Pattern for literal/regex/bm25" })),
     artifact_id: Type.Optional(Type.Number({ description: "Archived artifact_id" })),
     byte_start: Type.Optional(Type.Number({ description: "0-indexed start byte (slice)" })),
     byte_end: Type.Optional(Type.Number({ description: "0-indexed end byte (slice)" })),
@@ -614,9 +649,28 @@ const archiveQuerySchema = Type.Object({
     ignore_case: Type.Optional(Type.Boolean({ description: "Case-insensitive search" })),
 });
 
-export function createAgentZipTruncationExtension(customClient?: AgentZipDaemonClient, customConfig?: ExtensionConfig) {
+export function createAgentZipTruncationExtension(
+    customClient?: AgentZipDaemonClient,
+    customConfig?: ExtensionConfig,
+    verifier?: RepairVerifier,
+) {
     return function agentZipTruncationExtension(pi: ExtensionAPI) {
         const cfg = customConfig ?? loadConfig();
+        const bashBudget = cfg.bashPreviewBytes ?? cfg.previewBytes;
+        const focus = cfg.arm === "az_linked" && cfg.repairFocus
+            ? new RepairFocus(bashBudget, verifier, {
+                testTitles: cfg.testTitles,
+                literalGuidance: cfg.literalGuidance,
+            })
+            : undefined;
+        focus?.install(pi);
+        const groups = cfg.arm === "az_linked" && cfg.failureGroups ? new FailureGroups(cfg.testTitles) : undefined;
+        groups?.install(pi, cfg.countFocus ? bashBudget : 0);
+        const followup = !focus && cfg.arm === "az_linked" && cfg.followupTest
+            ? new FollowupView(cfg.followupHold === true) : undefined;
+        followup?.install(pi);
+        const unittest = cfg.arm === "az_linked" && cfg.unittestFocus ? new UnittestFocus() : undefined;
+        unittest?.install(pi, bashBudget);
         let client: AgentZipDaemonClient | null = customClient ?? null;
 
         const getClient = (ctx?: any): AgentZipDaemonClient => {
@@ -628,6 +682,9 @@ export function createAgentZipTruncationExtension(customClient?: AgentZipDaemonC
         };
 
         pi.on("session_shutdown", async () => {
+            focus?.clear();
+            followup?.clear();
+            groups?.clear();
             if (client) {
                 await client.shutdown();
                 if (!customClient) {
@@ -863,7 +920,7 @@ export function createAgentZipTruncationExtension(customClient?: AgentZipDaemonC
                 });
 
                 let finalPreview = ingest.preview_text;
-                if (cfg.arm === "az_bm25" && !rgOutcome.anyLineOver500 && contextValue === 0) {
+                if (cfg.arm !== "az_naive" && !rgOutcome.anyLineOver500 && contextValue === 0) {
                     finalPreview = await enrichGrepOverflowWithContext(
                         finalPreview,
                         rgOutcome.matches,
@@ -961,7 +1018,7 @@ export function createAgentZipTruncationExtension(customClient?: AgentZipDaemonC
                     mode: cfg.arm === "az_naive" ? "naive" : "bm25",
                     budget_bytes: cfg.previewBytes,
                     has_explicit_focus: false,
-                    outline_bytes: cfg.arm === "az_bm25" ? (cfg.readOutlineBytes ?? 0) : 0,
+                    outline_bytes: cfg.arm !== "az_naive" ? (cfg.readOutlineBytes ?? 0) : 0,
                 });
 
                 daemon.logTelemetry({
@@ -1003,13 +1060,16 @@ export function createAgentZipTruncationExtension(customClient?: AgentZipDaemonC
             description:
                 cfg.arm === "baseline"
                     ? baseBash.description
-                    : `Execute a bash command in cwd. Oversized outputs (>${DEFAULT_MAX_LINES} lines or >${DEFAULT_MAX_BYTES / 1024}KB) are sanitized, archived, and previewed within ${formatSize(cfg.previewBytes)} (use archive_query).`,
+                    : `Execute a bash command in cwd. Oversized outputs (>${DEFAULT_MAX_LINES} lines or >${DEFAULT_MAX_BYTES / 1024}KB) are sanitized, archived, and previewed within ${formatSize(bashBudget)} (use archive_query).`,
             promptSnippet: "Execute bash commands (ls, grep, find, etc.)",
             promptGuidelines: [
                 "You can inspect PI_* environment variables for current model and session details.",
             ],
             parameters: bashParamsSchemaBase,
             async execute(toolCallId, params: any, signal, onUpdate, ctx) {
+                followup?.clear();
+                focus?.clear();
+                unittest?.clear();
                 // Do not pass raw `onUpdate` to `baseBash` on non-baseline arms: `baseBash`
                 // streams raw unsanitized 50KB stdout and raw OS temp paths (`fullOutputPath`)
                 // before daemon redaction/archiving executes.
@@ -1029,37 +1089,45 @@ export function createAgentZipTruncationExtension(customClient?: AgentZipDaemonC
                 }
 
                 const fullPath: string | undefined = details.fullOutputPath;
+                let rawText = "";
                 let capHit = false;
                 let unlinkAfterIngest = false;
-                const exitCode: number | undefined = (stockRes as any).structuredContent?.exit_code;
-                const statusSuffix = stockRes.isError && typeof exitCode === "number"
-                    ? `\n\nCommand exited with code ${exitCode}` : "";
-                const ingestBudget = Math.max(256, cfg.previewBytes - Buffer.byteLength(statusSuffix, "utf8"));
-                const query = extractActiveQuery(ctx, undefined, undefined);
-                const daemon = getClient(ctx);
-                let ingest: Awaited<ReturnType<AgentZipDaemonClient["ingestAndSelect"]>>;
-                try {
-                    if (!fullPath || !fs.existsSync(fullPath)) throw new Error("Missing native full output");
+                if (fullPath && fs.existsSync(fullPath)) {
                     const res = await readBashLogHeadTailForArchive(fullPath, cfg.bashArchiveCapBytes);
+                    rawText = res.text;
                     capHit = res.capHit;
                     unlinkAfterIngest = true;
-                    ingest = await daemon.ingestAndSelect({
-                        tool: "bash",
-                        source: params.command,
-                        raw_text: res.text,
-                        query,
-                        mode: cfg.arm === "az_naive" ? "naive" : "bm25",
-                        budget_bytes: ingestBudget,
-                        has_explicit_focus: false,
-                    });
-                } catch {
-                    // The command already ran. Do not replay it and do not discard Pi's original result.
-                    return {
-                        ...stockRes,
-                        content: stockRes.content.map((part: any) => part.type === "text"
-                            ? { ...part, text: part.text + "\n\n[AgentZip archive unavailable; showing original Pi output.]" }
-                            : part),
-                    };
+                } else {
+                    rawText = stockRes.content.find((b) => b.type === "text")?.text ?? "";
+                }
+
+                const structured = stockRes.structuredContent;
+                const exitCode = structured && typeof structured === "object" && "exit_code" in structured &&
+                    typeof structured.exit_code === "number" ? structured.exit_code : undefined;
+                const statusSuffix =
+                    stockRes.isError && typeof exitCode === "number"
+                        ? `\n\nCommand exited with code ${exitCode}`
+                        : "";
+                const ingestBudget = Math.max(256, bashBudget - Buffer.byteLength(statusSuffix, "utf8"));
+                // Keep prompt and explicit runner hints identical across the two research arms.
+                const mode = cfg.arm === "az_naive" ? "naive" :
+                    cfg.arm === "az_linked" ? "evidence_linked" :
+                    cfg.arm === "az_evidence" ? "evidence_guarded" : "bm25";
+                const experimental = mode === "evidence_guarded" || mode === "evidence_linked";
+                const bashHint = experimental ? extractBashCommandTargets(params.command) : "";
+                const query = extractActiveQuery(ctx, undefined, bashHint || undefined);
+                const daemon = getClient(ctx);
+                const ingest = await daemon.ingestAndSelect({
+                    tool: "bash",
+                    source: params.command,
+                    raw_text: rawText,
+                    query,
+                    mode,
+                    budget_bytes: ingestBudget,
+                    has_explicit_focus: false,
+                });
+                if (experimental && ingest.selector !== mode) {
+                    throw new Error(cfg.arm + " requires the updated AgentZip daemon. Rebuild before running this arm.");
                 }
 
                 // Only remove uncompressed /tmp/pi-bash-*.log AFTER archive ingest succeeds!
@@ -1071,7 +1139,17 @@ export function createAgentZipTruncationExtension(customClient?: AgentZipDaemonC
                     }
                 }
 
-                const finalText = clipUtf8ToBytes(`${ingest.preview_text}${statusSuffix}`, cfg.previewBytes);
+                const finalText = clipUtf8ToBytes(`${ingest.preview_text}${statusSuffix}`, bashBudget);
+                followup?.remember(ctx.sessionManager.getSessionId(), toolCallId, ingest.artifact_id, daemon);
+                if (focus && !capHit) {
+                    focus.remember(ctx.sessionManager.getSessionId(), toolCallId, ingest.artifact_id, daemon, exitCode);
+                }
+                if (groups && !capHit) {
+                    groups.remember(ctx.sessionManager.getSessionId(), toolCallId, ingest.artifact_id, daemon);
+                }
+                if (unittest && unlinkAfterIngest && !capHit) {
+                    unittest.remember(ctx.sessionManager.getSessionId(), toolCallId, ingest.artifact_id, rawText, daemon, exitCode);
+                }
 
                 daemon.logTelemetry({
                     event: "tool_truncated",
@@ -1082,29 +1160,23 @@ export function createAgentZipTruncationExtension(customClient?: AgentZipDaemonC
                     raw_bytes: ingest.raw_bytes,
                     compressed_bytes: ingest.compressed_bytes,
                     preview_bytes: Buffer.byteLength(finalText, "utf8"),
-                    budget_bytes: cfg.previewBytes,
+                    budget_bytes: bashBudget,
                     redactions: ingest.redactions,
                     daemon_ms: Math.round(ingest.elapsed_ms * 100) / 100,
                     exit_code: exitCode ?? 0,
                     cap_hit: capHit,
                 });
 
-                const rawStructured = (stockRes as any).structuredContent;
-                let sanitizedStructured: Record<string, unknown>;
-                if (rawStructured && typeof rawStructured === "object") {
-                    const { full_output_path: _fop, ...restStructured } = rawStructured;
-                    sanitizedStructured = {
-                        ...restStructured,
-                        output: finalText,
-                        truncated: true,
-                    };
-                } else {
-                    sanitizedStructured = {
-                        output: finalText,
-                        exit_code: exitCode ?? 0,
-                        truncated: true,
-                    };
-                }
+                // Programmatic consumers get exactly the same evidence as the
+                // model. Never copy full_output_path or a second raw output.
+                const sanitizedStructured = {
+                    output: finalText,
+                    exit_code: exitCode ?? 0,
+                    truncated: true,
+                    ...(structured && typeof structured === "object" && "wall_time_seconds" in structured &&
+                        typeof structured.wall_time_seconds === "number"
+                        ? { wall_time_seconds: structured.wall_time_seconds } : {}),
+                };
 
                 return {
                     content: [{ type: "text", text: finalText }],
@@ -1134,13 +1206,23 @@ export function createAgentZipTruncationExtension(customClient?: AgentZipDaemonC
             promptGuidelines: [
                 "Use archive_query to inspect [Archived ... artifact_id=N] handles instead of re-running commands.",
             ],
-            parameters: archiveQuerySchema,
+            parameters: archiveQuerySchema(!!groups),
             async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
+                if (params.mode === "test") {
+                    if (!groups || params.ignore_case || params.window_bytes !== undefined ||
+                        params.line_start !== undefined || params.line_end !== undefined ||
+                        params.byte_start !== undefined || params.byte_end !== undefined)
+                        throw new Error("Test mode requires an explicit case-sensitive name and artifact_id.");
+                    return groups.named(params.artifact_id ?? 0, params.query ?? "", params.budget_bytes ?? 1280, _signal, ctx);
+                }
                 const daemon = getClient(ctx);
                 const budget = Math.min(16 * 1024, Math.max(256, Math.floor(params.budget_bytes ?? 8192)));
                 const win = Math.min(4096, Math.max(64, Math.floor(params.window_bytes ?? cfg.grepWindowBytes)));
+                const preferVerdict = cfg.arm === "az_linked" && cfg.linkedLookup !== false &&
+                    params.mode === "literal" && params.artifact_id !== undefined &&
+                    params.window_bytes === undefined && !params.ignore_case;
                 const res = await daemon.query({
-                    mode: params.mode,
+                    mode: preferVerdict ? "linked_literal" : params.mode,
                     query: params.query ?? "",
                     artifact_id: params.artifact_id,
                     byte_start: params.byte_start,

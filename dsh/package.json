@@ -1,0 +1,17 @@
+{
+  "name": "dsh-tracepocket",
+  "version": "0.2.0",
+  "type": "module",
+  "license": "MIT",
+  "description": "Bounded local tool previews and agent-scoped readback for DeepSeek Harness",
+  "main": "./runtime/core/index.mjs",
+  "engines": {
+    "node": "^24.22.3 || >=26.13.1",
+    "dsh": "0.4.0-rc.1"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  }
+}

@@ -18,6 +18,9 @@ use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
+mod coverage;
+mod evidence_features;
+mod intervals;
 
 pub const AZB_MAGIC: &[u8; 8] = b"AGZIPBYT";
 pub const AZB_VERSION: u16 = 1;
@@ -59,24 +62,13 @@ pub fn trim_valid_utf8_edges(buf: &[u8], max_bytes: usize) -> (usize, usize) {
         return (0, 0);
     }
     let limit_end = buf.len().min(start.saturating_add(max_bytes));
-    let mut end = floor_utf8_boundary(buf, limit_end);
+    let end = floor_utf8_boundary(buf, limit_end);
     if end < start {
         return (start, start);
     }
-    loop {
-        match std::str::from_utf8(&buf[start..end]) {
-            Ok(_) => return (start, end),
-            Err(err) => {
-                let valid_end = start + err.valid_up_to();
-                if err.error_len().is_none() {
-                    // Truncated trailing multi-byte sequence: snap cleanly to valid prefix.
-                    return (start, valid_end);
-                }
-                // Invalid byte sequence inside slice: shrink to valid prefix.
-                end = valid_end;
-                return (start, end);
-            }
-        }
+    match std::str::from_utf8(&buf[start..end]) {
+        Ok(_) => (start, end),
+        Err(err) => (start, start + err.valid_up_to()),
     }
 }
 
@@ -315,6 +307,89 @@ pub struct SliceResult {
     pub truncated_left: bool,
     pub truncated_right: bool,
     pub text: String,
+}
+
+// Query ranges are half-open. A terminal LF belongs to the last displayed
+// line and does not imply that the next line was displayed.
+fn shown_line_delta(text: &str) -> u32 {
+    text.strip_suffix('\n')
+        .unwrap_or(text)
+        .bytes()
+        .filter(|&b| b == b'\n')
+        .count() as u32
+}
+
+fn query_header(s: &SliceResult) -> String {
+    format!(
+        "--- [artifact_id={} seg={} lines={}-{} bytes={}..{}/{}] ---\n",
+        s.artifact_id, s.seg_id, s.line_start, s.line_end, s.byte_start, s.byte_end, s.total_bytes
+    )
+}
+
+// Only the last rendered window can pay for more headers than the search
+// routine reserved. Keep its match when possible; charge the corrected label
+// too (recentring may increase the number of digits in its start fields).
+fn fit_query_window(
+    s: &mut SliceResult,
+    req: &QueryRequest,
+    art: &ByteArtifact,
+    room: usize,
+    first: bool,
+) -> Option<String> {
+    let mut label = query_header(s);
+    if label.len() + s.text.len() <= room {
+        return Some(label);
+    }
+    let mut limit = room.checked_sub(label.len())?;
+    let occurrence = match req.mode.as_str() {
+        "literal" | "linked_literal" if !req.ignore_case => {
+            s.text.find(&req.query).map(|i| (i, i + req.query.len()))
+        }
+        "literal" | "linked_literal" | "regex" => {
+            let pattern = if req.mode == "regex" {
+                req.query.clone()
+            } else {
+                regex::escape(&req.query)
+            };
+            RegexBuilder::new(&pattern)
+                .case_insensitive(req.ignore_case)
+                .multi_line(true)
+                .build()
+                .ok()?
+                .find(s.text.as_bytes())
+                .map(|m| (m.start(), m.end()))
+        }
+        _ => None,
+    };
+    let original = s.clone();
+    while limit > 0 {
+        let (left, text) = if let Some((a, b)) = occurrence {
+            if b - a > limit && !first {
+                return None;
+            }
+            let (offset, _, text) = slice_centered_utf8(original.text.as_bytes(), a, b, limit);
+            (offset, text)
+        } else {
+            (0, truncate_utf8_head(&original.text, limit).to_owned())
+        };
+        if text.is_empty() {
+            return None;
+        }
+        s.byte_start = original.byte_start + left;
+        s.byte_end = s.byte_start + text.len();
+        s.seg_id = ByteSessionStore::seg_id_for_byte_offset(art, s.byte_start);
+        s.line_start = original.line_start + original.text[..left].matches('\n').count() as u32;
+        s.line_end = s.line_start + shown_line_delta(&text);
+        s.truncated_left = s.byte_start > 0;
+        s.truncated_right = s.byte_end < s.total_bytes;
+        s.text = text;
+        label = query_header(s);
+        if label.len() + s.text.len() <= room {
+            return Some(label);
+        }
+        limit = room.checked_sub(label.len())?;
+    }
+    None
 }
 
 #[derive(Debug, Clone)]
@@ -726,9 +801,6 @@ impl ByteArtifact {
             .min(req_start.saturating_add(budget_bytes));
 
         let mut buf = Vec::with_capacity(req_end - req_start);
-        let mut first_seg_id = 0u32;
-        let mut line_start = u32::MAX;
-        let mut line_end = 0u32;
         let mut block_cache: HashMap<u32, Vec<u8>> = HashMap::new();
 
         for seg in &self.segments {
@@ -738,11 +810,6 @@ impl ByteArtifact {
             if seg.byte_start >= req_end {
                 break;
             }
-            if line_start == u32::MAX {
-                first_seg_id = seg.seg_id;
-                line_start = seg.line_start;
-            }
-            line_end = line_end.max(seg.line_end);
             let blk = match block_cache.entry(seg.block_id) {
                 std::collections::hash_map::Entry::Occupied(o) => o.into_mut(),
                 std::collections::hash_map::Entry::Vacant(v) => {
@@ -760,13 +827,20 @@ impl ByteArtifact {
         let clean = &buf[trim_s..trim_e];
         let actual_start = req_start + trim_s;
         let actual_end = actual_start + clean.len();
-        if line_start == u32::MAX {
-            line_start = 1;
-            line_end = 1;
-        }
         let text = std::str::from_utf8(clean)
             .map(|s| s.to_string())
             .unwrap_or_else(|_| String::from_utf8_lossy(clean).into_owned());
+        let first_seg_id = ByteSessionStore::seg_id_for_byte_offset(self, actual_start);
+        let line_start = self.segments.get(first_seg_id as usize).map_or(1, |seg| {
+            let base = seg.offset_in_block as usize;
+            let skipped = actual_start.saturating_sub(seg.byte_start);
+            let before = block_cache
+                .get(&seg.block_id)
+                .and_then(|b| b.get(base..base + skipped))
+                .unwrap_or_default();
+            seg.line_start + before.iter().filter(|&&b| b == b'\n').count() as u32
+        });
+        let line_end = line_start + shown_line_delta(&text);
         Ok(SliceResult {
             artifact_id: self.meta.artifact_id,
             seg_id: first_seg_id,
@@ -1006,7 +1080,7 @@ impl ByteArtifact {
         for seg in segs_in_block {
             let st = seg.offset_in_block as usize;
             let en = st + seg.len_bytes as usize;
-            if local_offset >= st && local_offset <= en {
+            if local_offset >= st && local_offset < en {
                 let rel = &block_bytes[st..local_offset.min(en)];
                 let nl = rel.iter().filter(|&&b| b == b'\n').count() as u32;
                 let line = (seg.line_start + nl).min(seg.line_end);
@@ -1146,15 +1220,19 @@ impl ByteArtifact {
                             let seam_abs_base = left_segs[0].byte_start + l_take_start;
                             let abs_s = seam_abs_base + s;
                             let abs_e = seam_abs_base + e;
-                            let nl_in_slice = text.as_bytes().iter().filter(|&&b| b == b'\n').count() as u32;
+                            let (seg_id, line_start) = Self::line_for_offset_in_block(
+                                &left_segs,
+                                b_left,
+                                l_take_start + s,
+                            );
                             rem_bytes = rem_bytes.saturating_sub(text.len());
                             results.push(SliceResult {
                                 artifact_id: self.meta.artifact_id,
-                                seg_id: left_last.seg_id,
+                                seg_id,
                                 byte_start: abs_s,
                                 byte_end: abs_e,
-                                line_start: left_last.line_end,
-                                line_end: (left_last.line_end + nl_in_slice).min(right_first.line_end),
+                                line_start,
+                                line_end: line_start + shown_line_delta(&text),
                                 total_bytes: self.meta.raw_bytes,
                                 truncated_left: abs_s > 0,
                                 truncated_right: abs_e < self.meta.raw_bytes,
@@ -1256,8 +1334,6 @@ impl ByteArtifact {
                 if left_segs.is_empty() || right_segs.is_empty() {
                     continue;
                 }
-                let left_last = left_segs.last().unwrap();
-                let right_first = right_segs[0];
                 if !decoded_cache.contains_key(&bid) {
                     decoded_cache.insert(bid, self.decode_block(bid)?);
                 }
@@ -1289,15 +1365,19 @@ impl ByteArtifact {
                             let seam_abs_base = left_segs[0].byte_start + l_take_start;
                             let abs_s = seam_abs_base + s;
                             let abs_e = seam_abs_base + e;
-                            let nl_in_slice = text.as_bytes().iter().filter(|&&b| b == b'\n').count() as u32;
+                            let (seg_id, line_start) = Self::line_for_offset_in_block(
+                                &left_segs,
+                                b_left,
+                                l_take_start + s,
+                            );
                             rem_bytes = rem_bytes.saturating_sub(text.len());
                             results.push(SliceResult {
                                 artifact_id: self.meta.artifact_id,
-                                seg_id: left_last.seg_id,
+                                seg_id,
                                 byte_start: abs_s,
                                 byte_end: abs_e,
-                                line_start: left_last.line_end,
-                                line_end: (left_last.line_end + nl_in_slice).min(right_first.line_end),
+                                line_start,
+                                line_end: line_start + shown_line_delta(&text),
                                 total_bytes: self.meta.raw_bytes,
                                 truncated_left: abs_s > 0,
                                 truncated_right: abs_e < self.meta.raw_bytes,
@@ -1366,6 +1446,8 @@ fn default_grep_win_bytes() -> usize {
 #[derive(Debug, Clone, Serialize)]
 pub struct IngestResponse {
     pub artifact_id: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub selector: Option<&'static str>,
     pub seg_count: usize,
     pub raw_bytes: usize,
     pub compressed_bytes: usize,
@@ -1405,10 +1487,80 @@ fn default_query_budget() -> usize {
 }
 
 #[derive(Debug, Clone, Serialize)]
+pub struct TestRecord {
+    pub name: String,
+    pub status: &'static str,
+    pub identity: u32,
+    pub verdict: u32,
+    pub diagnostic: Option<u32>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct DiagnosticQuote {
+    pub line: u32,
+    pub byte_start: usize,
+    pub byte_end: usize,
+    pub clipped_left: bool,
+    pub clipped_right: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FailureView {
+    Examples,
+    Index,
+    Auto,
+    Counts,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct DiagnosticExample {
+    pub count: usize,
+    pub verdict_line: u32,
+    pub reason_line: u32,
+    pub shown: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub excerpt: Option<DiagnosticQuote>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct FailurePage {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub view: Option<&'static str>,
+    pub artifact_id: u32,
+    pub classified: usize,
+    pub unresolved: usize,
+    pub distinct: usize,
+    pub offset: usize,
+    pub next_offset: Option<usize>,
+    pub examples: Vec<DiagnosticExample>,
+    pub formatted_text: String,
+    pub output_bytes: usize,
+    pub blocks_decoded: usize,
+    pub elapsed_ms: f64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct TestDirectoryStats {
+    pub pages: usize,
+    pub pages_decoded: usize,
+    pub stored_bytes: usize,
+    /// Only present for a directory whose labels reference archive bytes.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name_reads: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name_blocks: Option<usize>,
+}
+
+#[derive(Debug, Clone, Serialize)]
 pub struct QueryResponse {
     pub formatted_text: String,
     pub output_bytes: usize,
     pub matches: Vec<SliceResult>,
+    /// Only populated by scoped test_record lookups with intact source proof.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub test: Option<TestRecord>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub test_directory: Option<TestDirectoryStats>,
     pub blocks_pruned: usize,
     pub blocks_decoded: usize,
     pub elapsed_ms: f64,
@@ -1440,6 +1592,7 @@ pub struct SessionStats {
 pub struct ByteSessionStore {
     archive_dir: PathBuf,
     artifacts: Vec<ByteArtifact>,
+    test_indexes: BTreeMap<u32, coverage::TestIndex>,
     total_raw_bytes: usize,
     total_compressed_bytes: usize,
     total_redactions: u32,
@@ -1480,6 +1633,7 @@ impl ByteSessionStore {
         Ok(Self {
             archive_dir: dir,
             artifacts: Vec::new(),
+            test_indexes: BTreeMap::new(),
             total_raw_bytes: 0,
             total_compressed_bytes: 0,
             total_redactions: 0,
@@ -1575,7 +1729,7 @@ impl ByteSessionStore {
                 if req.tool == "grep" && !req.grep_matches.is_empty() {
                     self.build_grep_centered_preview(&artifact, &req, &footer)
                 } else {
-                    self.build_bm25_preview(&artifact, &req, &footer)?
+                    self.build_bm25_preview(&artifact, &req, &footer, &clean_text)?
                 }
             }
         };
@@ -1588,6 +1742,12 @@ impl ByteSessionStore {
         let preview_bytes = preview_text.len();
         Ok(IngestResponse {
             artifact_id,
+            selector: match (req.tool.as_str(), req.mode.as_str()) {
+                ("bash", "evidence_guarded") => Some("evidence_guarded"),
+                ("bash", "evidence_linked") => Some("evidence_linked"),
+                ("bash", "evidence_ids") => Some("evidence_ids"),
+                _ => None,
+            },
             seg_count,
             raw_bytes,
             compressed_bytes,
@@ -2088,10 +2248,11 @@ impl ByteSessionStore {
     }
 
     fn build_bm25_preview(
-        &self,
+        &mut self,
         artifact: &ByteArtifact,
         req: &IngestRequest,
         footer: &str,
+        sanitized: &str,
     ) -> Result<(String, Vec<SliceResult>), String> {
         let budget = req.budget_bytes;
         let body_budget = budget.saturating_sub(footer.len() + 2);
@@ -2100,7 +2261,7 @@ impl ByteSessionStore {
         }
 
         if req.tool == "bash" {
-            self.build_bash_smart_preview(artifact, req, footer, body_budget)
+            self.build_bash_smart_preview(artifact, req, footer, body_budget, sanitized)
         } else {
             self.build_read_fine_bm25_preview(artifact, req, footer, body_budget)
         }
@@ -2585,16 +2746,17 @@ impl ByteSessionStore {
     ///    stack traces BEFORE backfilling the semantic tail.
     /// 5. Emits a union-coverage, signature-aware `[Error scan:]` summary strictly inside `budget_bytes`.
     fn build_bash_smart_preview(
-        &self,
+        &mut self,
         artifact: &ByteArtifact,
         req: &IngestRequest,
         footer: &str,
         body_budget: usize,
+        full_text: &str,
     ) -> Result<(String, Vec<SliceResult>), String> {
         let budget = req.budget_bytes;
-        let seg_texts = artifact.reconstruct_all_segments()?;
-        let full_text = seg_texts.concat();
-        let line_ranges = Self::collect_line_byte_ranges(&full_text);
+        // Ingest still owns precisely the sanitized bytes passed to ByteArtifact::build.
+        // Do not decompress a second copy of the log just to select the first preview.
+        let line_ranges = Self::collect_line_byte_ranges(full_text);
         if line_ranges.is_empty() {
             return Ok((join_with_strict_budget("", footer, budget), Vec::new()));
         }
@@ -2615,7 +2777,7 @@ impl ByteSessionStore {
                 all_err_lines.push((i, w));
             }
         }
-        let eff_end = Self::find_bash_semantic_tail_end(&full_text, &line_ranges, &all_err_lines)
+        let eff_end = Self::find_bash_semantic_tail_end(full_text, &line_ranges, &all_err_lines)
             .max(1)
             .min(n_lines);
         let eff_err_lines: Vec<(usize, f64)> = all_err_lines
@@ -2623,9 +2785,6 @@ impl ByteSessionStore {
             .copied()
             .filter(|&(li, _)| li < eff_end)
             .collect();
-        let error_clusters =
-            Self::build_bash_error_clusters(&full_text, &line_ranges, &eff_err_lines);
-
         let post_exit_note = if eff_end < n_lines {
             format!(
                 "[Post-exit cleanup L{}-{n_lines} omitted from preview; archived in full.]",
@@ -2639,6 +2798,36 @@ impl ByteSessionStore {
         } else {
             0
         };
+        let plan = coverage::Plan::new(req, artifact, full_text, &line_ranges[..eff_end]);
+        if matches!(req.mode.as_str(), "evidence_linked" | "evidence_ids") {
+            let mut index = coverage::TestIndex::default();
+            let candidate = plan.as_ref().and_then(|p| {
+                p.linked(
+                    &req.query,
+                    &line_err_weights[..eff_end],
+                    body_budget.saturating_sub(post_exit_reserve),
+                    req.mode == "evidence_ids",
+                    &mut index,
+                )
+            });
+            if !index.is_empty() {
+                self.test_indexes.insert(artifact.meta.artifact_id, index);
+                if self.test_indexes.len() > 8 {
+                    self.test_indexes.pop_first();
+                }
+            }
+            if let Some((body, slices)) = candidate {
+                let suffix = if post_exit_reserve > 0 {
+                    format!("{post_exit_note}\n{footer}")
+                } else {
+                    footer.to_string()
+                };
+                return Ok((join_with_strict_budget(&body, &suffix, budget), slices));
+            }
+        }
+
+        let error_clusters =
+            Self::build_bash_error_clusters(full_text, &line_ranges, &eff_err_lines);
         let scan_reserve: usize =
             if !error_clusters.is_empty() && eff_end > 1 && budget >= footer.len() + post_exit_reserve + 450 {
                 128
@@ -2646,6 +2835,15 @@ impl ByteSessionStore {
                 0
             };
         let work_body_budget = body_budget.saturating_sub(scan_reserve + post_exit_reserve);
+
+        if let Some(p) = &plan {
+            if work_body_budget < 160 {
+                return Ok((join_with_strict_budget("", footer, budget), vec![]));
+            }
+            if let Some((body, slices)) = p.giant(work_body_budget) {
+                return Ok((join_with_strict_budget(&body, footer, budget), slices));
+            }
+        }
 
         // 1. Reserve 50% of work_body_budget for verbatim line-aligned semantic tail (`..eff_end`).
         let header_est = 96usize;
@@ -3128,11 +3326,20 @@ impl ByteSessionStore {
                     break;
                 }
             }
+            // Keep v3's proposed spans as a prior, then recompute the same
+            // scan footer against exactly the intervals that will be emitted.
+            if let Some(ref plan) = plan {
+                if let Some(selected) = plan.intervals(
+                    &line_err_weights[..eff_end], work_body_budget, &cur_spans,
+                ) {
+                    cur_spans = selected;
+                }
+            }
             let scan_line = if scan_reserve > 0 {
                 Self::format_bash_error_scan_line(
                     &error_clusters,
                     &eff_err_lines,
-                    &full_text,
+                    full_text,
                     &line_ranges,
                     &cur_spans,
                     None,
@@ -3144,7 +3351,7 @@ impl ByteSessionStore {
             let eff_footer = build_eff_footer(&scan_line);
             let emit_budget = budget.saturating_sub(eff_footer.len() + 2);
             let (body, slices) =
-                Self::emit_line_spans(artifact, &full_text, &line_ranges, &cur_spans, emit_budget);
+                Self::emit_line_spans(artifact, full_text, &line_ranges, &cur_spans, emit_budget);
             Ok((join_with_strict_budget(&body, &eff_footer, budget), slices))
         } else {
             let final_spans = Self::merge_line_spans(picked);
@@ -3156,7 +3363,7 @@ impl ByteSessionStore {
                 Self::format_bash_error_scan_line(
                     &error_clusters,
                     &eff_err_lines,
-                    &full_text,
+                    full_text,
                     &line_ranges,
                     &final_spans,
                     giant_prefix_clean,
@@ -3168,7 +3375,7 @@ impl ByteSessionStore {
             let eff_footer = build_eff_footer(&scan_line);
             let (mut body, mut slices) = Self::emit_line_spans(
                 artifact,
-                &full_text,
+                full_text,
                 &line_ranges,
                 &final_spans,
                 effective_body_budget,
@@ -3965,7 +4172,56 @@ impl ByteSessionStore {
         Ok((join_with_strict_budget(&body, footer, budget), slices))
     }
 
-    pub fn query(&mut self, req: QueryRequest) -> Result<QueryResponse, String> {
+    /// Explicit summary of repeated diagnostics. Only handles recent indexed
+    /// bash archives and never falls back to a different artifact.
+    pub fn failure_groups(
+        &mut self,
+        aid: u32,
+        offset: usize,
+        budget: usize,
+    ) -> Result<FailurePage, String> {
+        self.diagnostic_page(aid, offset, budget, FailureView::Examples)
+    }
+
+    /// A short index is for navigation. Only the full view returns evidence bundles.
+    pub fn failure_index(
+        &mut self,
+        aid: u32,
+        offset: usize,
+        budget: usize,
+    ) -> Result<FailurePage, String> {
+        self.diagnostic_page(aid, offset, budget, FailureView::Index)
+    }
+
+    pub fn diagnostic_page(
+        &mut self,
+        aid: u32,
+        offset: usize,
+        budget: usize,
+        view: FailureView,
+    ) -> Result<FailurePage, String> {
+        if !(512..=16_384).contains(&budget) {
+            return Err("failure_groups requires 512 to 16384 bytes".to_string());
+        }
+        let t0 = Instant::now();
+        let index = self.test_indexes.get(&aid).ok_or_else(|| {
+            "No complete recent test index for this artifact. Use archive_query.".to_string()
+        })?;
+        let art = self
+            .artifacts
+            .iter()
+            .find(|a| a.meta.artifact_id == aid)
+            .ok_or_else(|| "Archive no longer available".to_string())?;
+        if art.meta.tool_name != "bash" || art.meta.raw_bytes > 10 * 1024 * 1024 {
+            return Err("Grouping is limited to bash test runs of at most 10 MiB.".to_string());
+        }
+        self.query_count += 1;
+        let mut page = index.failure_page(art, offset, budget, view)?;
+        page.elapsed_ms = t0.elapsed().as_secs_f64() * 1000.0;
+        Ok(page)
+    }
+
+    pub fn query(&mut self, mut req: QueryRequest) -> Result<QueryResponse, String> {
         let t0 = Instant::now();
         self.query_count += 1;
 
@@ -3988,6 +4244,8 @@ impl ByteSessionStore {
                 output_bytes: formatted.len(),
                 formatted_text: formatted,
                 matches: Vec::new(),
+                test: None,
+                test_directory: None,
                 blocks_pruned: 0,
                 blocks_decoded: 0,
                 elapsed_ms: t0.elapsed().as_secs_f64() * 1000.0,
@@ -3998,6 +4256,27 @@ impl ByteSessionStore {
         let mut all_slices: Vec<SliceResult> = Vec::new();
         let mut total_pruned = 0usize;
         let mut total_decoded = 0usize;
+        let mut linked_context = 0;
+        let mut directory = None;
+        let mut loaded = None;
+        let stored = req.artifact_id.and_then(|id| self.test_indexes.get(&id));
+        // The title is only an alternate key. Resolve the unique occurrence
+        // inside this artifact, then require the ordinary canonical record at
+        // exactly those two source lines after fitting the output budget.
+        let by_title = req.mode == "test_title";
+        let mut title_line = None;
+        if by_title {
+            req.mode = "test_record".into();
+            let text = std::mem::take(&mut req.query);
+            if let Some(index) = stored.filter(|_| !req.ignore_case && budget>=512) {
+                let (pair, decoded) = index.title_key(target_artifacts[0], &text)?;
+                total_decoded += decoded;
+                if let Some((id, n)) = pair {
+                    req.query = id;
+                    title_line = Some(n);
+                }
+            }
+        }
 
         match req.mode.as_str() {
             "slice" => {
@@ -4014,10 +4293,27 @@ impl ByteSessionStore {
                 total_decoded += 1;
                 all_slices.push(sl);
             }
-            "literal" => {
+            "literal" | "linked_literal" | "test_evidence" | "test_record" => {
                 let mut rem = budget.saturating_sub(128);
+                // Internal Pi request for exact, scoped test names. Include
+                // the indexed verdict and its diagnostic first, then spend
+                // the remainder on ordinary nonoverlapping literal windows.
+                if req.mode != "literal" {
+                    if let Some(index) = stored {
+                        loaded = index.resolve(target_artifacts[0], &req, &mut directory);
+                        total_decoded += directory.as_ref().and_then(|d| d.name_blocks).unwrap_or(0);
+                        let index = loaded.as_ref().unwrap_or(index);
+                        let (pieces, decoded) = index.fetch(target_artifacts[0], &req)?;
+                        total_decoded += decoded;
+                        for piece in pieces {
+                            rem = rem.saturating_sub(piece.text.len() + 96);
+                            all_slices.push(piece);
+                        }
+                    }
+                }
+                linked_context = all_slices.len();
                 for art in &target_artifacts {
-                    if rem < 64 {
+                    if rem < 64 || matches!(req.mode.as_str(), "test_evidence" | "test_record") {
                         break;
                     }
                     let (mut sls, pruned, dec) = art.search_literal_centered(
@@ -4029,6 +4325,11 @@ impl ByteSessionStore {
                     total_pruned += pruned;
                     total_decoded += dec;
                     for s in sls.drain(..) {
+                        if all_slices[..linked_context].iter().any(|part| {
+                            part.byte_start < s.byte_end && s.byte_start < part.byte_end
+                        }) {
+                            continue;
+                        }
                         rem = rem.saturating_sub(s.text.len() + 80);
                         all_slices.push(s);
                         if rem < 64 {
@@ -4092,7 +4393,7 @@ impl ByteSessionStore {
                         byte_start: seg.byte_start,
                         byte_end: seg.byte_start + slice_str.len(),
                         line_start: seg.line_start,
-                        line_end: seg.line_end,
+                        line_end: seg.line_start + shown_line_delta(slice_str),
                         total_bytes: art.meta.raw_bytes,
                         truncated_left: seg.byte_start > 0,
                         truncated_right: seg.byte_start + slice_str.len() < art.meta.raw_bytes,
@@ -4114,36 +4415,46 @@ impl ByteSessionStore {
             truncate_utf8_head("No matches found in session archive.", budget).to_string()
         } else {
             let mut out = String::new();
-            for s in &all_slices {
-                let header = format!(
-                    "--- [artifact_id={} seg={} lines={}-{} bytes={}..{}/{}] ---\n",
-                    s.artifact_id,
-                    s.seg_id,
-                    s.line_start,
-                    s.line_end,
-                    s.byte_start,
-                    s.byte_end,
-                    s.total_bytes
-                );
+            let mut emitted = 0;
+            for s in &mut all_slices {
                 let sep = if out.is_empty() { "" } else { "\n\n" };
-                let avail = budget.saturating_sub(out.len() + sep.len() + header.len());
-                if avail == 0 {
+                let room = budget.saturating_sub(out.len() + sep.len());
+                let art = &self.artifacts[s.artifact_id as usize - 1];
+                let Some(label) = fit_query_window(s, &req, art, room, out.is_empty()) else {
                     break;
-                }
-                let body = truncate_utf8_head(&s.text, avail);
+                };
                 out.push_str(sep);
-                out.push_str(&header);
-                out.push_str(body);
+                out.push_str(&label);
+                out.push_str(&s.text);
+                emitted += 1;
             }
+            all_slices.truncate(emitted);
             out
         };
 
         let output_bytes = formatted_text.len();
+        if linked_context > 0 && req.mode == "linked_literal" {
+            // Related source locations aid interpretation but are not
+            // themselves literal matches. Keep Pi's match count honest.
+            all_slices.retain(|s| s.text.contains(&req.query));
+        }
         debug_assert!(output_bytes <= budget);
+        // Grade delivery *after* fit_query_window. A clipped diagnostic must
+        // never be used as authority to replace the original preview.
+        let test = if req.mode == "test_record" {
+            loaded.as_ref().or(stored)
+                .and_then(|index| index.delivered(&req, &all_slices))
+                .filter(|record| !by_title || (title_line == Some(record.verdict)
+                    && record.identity.checked_add(1)==title_line))
+        } else {
+            None
+        };
         Ok(QueryResponse {
             formatted_text,
             output_bytes,
             matches: all_slices,
+            test,
+            test_directory: directory,
             blocks_pruned: total_pruned,
             blocks_decoded: total_decoded,
             elapsed_ms: t0.elapsed().as_secs_f64() * 1000.0,

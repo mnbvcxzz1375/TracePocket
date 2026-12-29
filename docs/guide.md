@@ -1,9 +1,19 @@
-# Install, verify, and revert
+# Install and verify
 
-1. Use Linux x86-64 (tested on Debian 13 / glibc 2.41); install Bash, ripgrep, and Node 22.19 or later. Use Pi 1.10.0. An isolated npm install is optional: in a separate test directory run `npm install --ignore-scripts @earendil-works/pi-coding-agent@1.10.0`. Do not copy provider keys or config into the tarball.
-2. Verify the tarball with the release checksum and extract it. From a trusted test workspace run `node /absolute/path/tracepocket-pi/run-preview.mjs`. Set `AGENTZIP_PI_EXECUTABLE` to the absolute `node_modules/.bin/pi` path if needed.
-3. On a synthetic long log, let Pi use Bash/read/grep and ask for the exact line containing a marker that was omitted from the preview. Use the returned artifact ID with `archive_query` in this same session. Inspect output in context; do not trust a model quote solely because it found a match.
-4. Run the no-API smoke test: `python3 /absolute/path/tracepocket-pi/verify-offline-task.py /absolute/path/tracepocket-pi /absolute/path/to/pi`. It uses isolated config and a scripted localhost model to test plumbing, not model reasoning.
-5. Stop the wrapper and use normal `pi` to revert. No global extension is required. Do not use resume or fork. Normal exit cleans the temporary archive; a crash or kill may leave files. A failure to archive Bash returns the Pi result without repeating the command.
+[中文](guide.zh-CN.md) · [Build and tests](source.md)
 
-Calibration is separate from archive readback. Set `AGENTZIP_CALIBRATED_COMPACTION=0` to disable it. This does not set a hard context limit. Guard all logs, including Pi-native fallback output, according to your policy. This preview is not a security boundary.
+From a trusted checkout on the intended machine, install Node 24.22.3+, npm, Rust stable, Cargo and a C toolchain. On Windows use MSVC Build Tools. Run `npm ci --ignore-scripts` then `npm run pack:plugins`. No release download is needed. The two packages are built for the local OS and CPU. Check the hashes in `dist/SHA256SUMS`.
+
+## Pi
+
+Tested against Pi 1.5.1. Install Bash and ripgrep. For one session run `pi -ne -e ./pi_extension/agentzip-truncation/diagnostics.ts`. To use the package from a different project, change to that project and run `pi install -l /absolute/path/to/TracePocket`. Keep the checkout in place. Restart Pi. Remove with `pi remove -l /absolute/path/to/TracePocket`. Do not load two copies at once. For a packed build, unpack the Pi tgz and point Pi at that folder.
+
+Run an approved long pytest suite with `-rA`. Use the actual archive ID and complete printed name. `/az-failures 1` groups failures. `/az-check 1 test_api.py::test_login` checks a verdict. Add `--wide` before the ID for 8 KiB. `/az-compare 1 2 test_api.py::test_logout` checks both verdict lines. Only recent captures in this branch qualify. Missing, ambiguous, or skipped results cannot establish a pass. `/az-unittest` checks one current summary. The model can also call `archive_query` for literal lookup and ranges. Keep all commands in one session.
+
+## DeepSeek Harness
+
+Use DSH 0.4.0-rc.1 with Node ^24.22.3 or >=26.13.1 and pnpm. Run `dsh plugin --profile demo add ./dist/dsh-tracepocket-0.2.0.tgz`, then `dsh --profile demo --dump-config` and check for the tracepocket layer. Restart your chosen profile. To remove, run `dsh plugin --profile demo remove dsh-tracepocket`.
+
+Eligible local, direct, successful single-text results from bash, read or grep above 8 KiB and up to 10 MiB get a 4 KiB model preview. Use `tracepocket_read` with `{"artifact_id":1,"query":"AssertionError"}`. Each agent has separate storage, expiring after 30 idle minutes. Six active agents, 32 MiB or 256 records per agent. Ineligible results and earlier policy replacements pass through. The original execution value is unchanged. This adapter only sees the content DSH provides, so it cannot recover upstream omissions.
+
+Both plugins run local native code. Do not use them on secrets. Missing archives are never permission to repeat a command.

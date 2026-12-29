@@ -9,6 +9,12 @@
    {"mode":"literal","artifact_id":17,"query":"ERROR build_target=example","budget_bytes":8192}
    ```
 
-3. **Failure preserves the native path.** If a Bash archive write fails, return native Pi output without rerunning the command. Handles do not survive the launcher session; after daemon failure, the preview does not silently recreate an archive and reuse IDs. Redaction is not a security boundary. Retention calibration is separate from archive readback.
+3. **Failure preserves the native path.** If a Bash archive write fails, return native Pi output without rerunning the command. Treat each handle as local to the active session. Redaction is not a security boundary. Retention calibration is separate from archive readback.
 
-中文：小结果沿用 Pi 原路径；长结果向模型返回短预览和归档 ID，本地归档对保留内容脱敏、限量。模型只有在需要原始证据时才按 ID 搜索或按行／字节范围切片。单次返回默认 8 KiB、最多 16 KiB；归档失败不重跑 Bash，不支持跨会话使用 ID。
+Pi 小结果沿用原路径。长结果向模型返回短预览和归档 ID。模型可以按编号搜索或根据行号、字节范围切片。单次返回默认 8 KiB，最多 16 KiB。归档失败不重跑 Bash，不支持跨会话使用编号。
+
+## DeepSeek Harness
+
+The DSH bundle hooks `tools/post-execute`. It first awaits the downstream decision, then changes only eligible model-visible text. Tool values, blocked calls, failures and replacements by other policies are left intact. The model can search by literal with `tracepocket_read`. Each live agent gets an isolated local archive. This is a different integration from Pi's tool wrappers.
+
+DSH 只对符合条件的工具执行结果缩短模型可见文本。它保留原执行值、失败、拦截和其他策略替换，不在工具执行前获取文件或执行命令。

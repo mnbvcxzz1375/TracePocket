@@ -48,6 +48,46 @@ fn handle_request(store: &mut ByteSessionStore, val: Value) -> (Value, bool) {
                 false,
             ),
         },
+        "failure_groups" => {
+            let id = val
+                .get("artifact_id")
+                .and_then(|v| v.as_u64())
+                .and_then(|v| u32::try_from(v).ok());
+            let number = |key: &str, default: usize| match val.get(key) {
+                None => Some(default),
+                Some(v) => v.as_u64().and_then(|n| usize::try_from(n).ok()),
+            };
+            match (id, number("offset", 0), number("budget_bytes", 2048)) {
+                (Some(aid), Some(offset), Some(bytes)) => {
+                    let page = match val.get("view") {
+                        None => store.failure_groups(aid, offset, bytes),
+                        Some(v) if v == "examples" => store.failure_groups(aid, offset, bytes),
+                        Some(v) if v == "index" => store.failure_index(aid, offset, bytes),
+                        Some(v) if v == "auto" => store.diagnostic_page(
+                            aid,
+                            offset,
+                            bytes,
+                            agentzip_rs::byte_archive::FailureView::Auto,
+                        ),
+                        Some(v) if v == "counts" => store.diagnostic_page(
+                            aid,
+                            offset,
+                            bytes,
+                            agentzip_rs::byte_archive::FailureView::Counts,
+                        ),
+                        _ => Err("Unknown failure group view".to_string()),
+                    };
+                    match page {
+                        Ok(r) => (json!({"ok":true,"result":r}), false),
+                        Err(e) => (json!({"ok":false,"error":e}), false),
+                    }
+                }
+                _ => (
+                    json!({"ok":false,"error":"Expected an explicit artifact_id and nonnegative integer offset and budget"}),
+                    false,
+                ),
+            }
+        }
         "query" => match serde_json::from_value::<QueryRequest>(val) {
             Ok(req) => match store.query(req) {
                 Ok(resp) => (json!({ "ok": true, "result": resp }), false),

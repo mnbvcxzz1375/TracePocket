@@ -27,7 +27,7 @@ export interface IngestAndSelectParams {
     source: string;
     raw_text: string;
     query: string;
-    mode: "naive" | "bm25" | "archive_only";
+    mode: "naive" | "bm25" | "archive_only" | "evidence_guarded" | "evidence_linked";
     budget_bytes: number;
     grep_window_bytes?: number;
     grep_matches?: GrepMatchPayload[];
@@ -37,6 +37,7 @@ export interface IngestAndSelectParams {
 
 export interface IngestResult {
     artifact_id: number;
+    selector?: string;
     seg_count: number;
     raw_bytes: number;
     compressed_bytes: number;
@@ -49,7 +50,7 @@ export interface IngestResult {
 }
 
 export interface QueryParams {
-    mode: "literal" | "regex" | "bm25" | "slice";
+    mode: "literal" | "linked_literal" | "test_evidence" | "test_record" | "test_title" | "regex" | "bm25" | "slice";
     query?: string;
     artifact_id?: number;
     byte_start?: number;
@@ -62,10 +63,38 @@ export interface QueryParams {
 }
 
 export interface QueryResult {
+    test?: {
+        name: string;
+        status: "passed" | "failed";
+        identity: number;
+        verdict: number;
+        diagnostic: number | null;
+    };
     formatted_text: string;
     output_bytes: number;
     matches: Array<Record<string, unknown>>;
     blocks_pruned: number;
+    blocks_decoded: number;
+    elapsed_ms: number;
+}
+
+export interface FailurePage {
+    view?: "index" | "counts";
+    artifact_id: number;
+    classified: number;
+    unresolved: number;
+    distinct: number;
+    offset: number;
+    next_offset: number | null;
+    examples: Array<{
+        count: number;
+        verdict_line: number;
+        reason_line: number;
+        shown: boolean;
+        excerpt?: { line:number; byte_start:number; byte_end:number; clipped_left:boolean; clipped_right:boolean };
+    }>;
+    formatted_text: string;
+    output_bytes: number;
     blocks_decoded: number;
     elapsed_ms: number;
 }
@@ -112,6 +141,7 @@ export function resolveDaemonBinary(): string {
     const here = path.dirname(fileURLToPath(import.meta.url));
     const exe = process.platform === "win32" ? "agentzip_pi_daemon.exe" : "agentzip_pi_daemon";
     const candidates = [
+        path.resolve(here, "../../bin", exe),
         path.resolve(here, "../../rust/agentzip-rs/target/release", exe),
         path.resolve(here, "../../rust/agentzip-rs/target/debug", exe),
     ];
@@ -135,23 +165,22 @@ export class AgentZipDaemonClient {
     private ephemeralDir: boolean;
     private telemetryPath: string | undefined;
     private closed = false;
-    private hasStarted = false;
     private shuttingDown = false;
     private exitCleanupRegistered = false;
     private exitCleanupFn: (() => void) | null = null;
     private lastStderr = "";
 
-    constructor(options?: { archiveDir?: string; telemetryPath?: string; sessionId?: string }) {
-        const envArchive = options?.archiveDir ?? process.env.AGENTZIP_ARCHIVE_DIR;
+    constructor(options?: { archiveDir?: string; telemetryPath?: string; sessionId?: string; isolated?: boolean }) {
+        const envArchive = options?.isolated ? undefined : options?.archiveDir ?? process.env.AGENTZIP_ARCHIVE_DIR;
         if (envArchive && envArchive.trim()) {
             this.archiveDir = envArchive.trim();
             this.ephemeralDir = false;
         } else {
-            const tag = options?.sessionId || crypto.randomBytes(6).toString("hex");
+            const tag = crypto.randomBytes(16).toString("hex");
             this.archiveDir = path.join(os.tmpdir(), `azpi-${tag}-${process.pid}`);
             this.ephemeralDir = true;
         }
-        this.telemetryPath = options?.telemetryPath ?? process.env.AGENTZIP_TELEMETRY_LOG;
+        this.telemetryPath = options?.isolated ? undefined : options?.telemetryPath ?? process.env.AGENTZIP_TELEMETRY_LOG;
     }
 
     public getArchiveDir(): string {
@@ -181,11 +210,8 @@ export class AgentZipDaemonClient {
         if (this.isRunning()) {
             return;
         }
-        if (this.hasStarted) {
-            throw new Error("AgentZip daemon exited; cannot reopen archive or recycle artifact IDs in this session");
-        }
         const bin = resolveDaemonBinary();
-        fs.mkdirSync(this.archiveDir, { recursive: true });
+        fs.mkdirSync(this.archiveDir, { recursive: true, mode: 0o700 });
         if (this.ephemeralDir && !this.exitCleanupRegistered) {
             this.exitCleanupRegistered = true;
             this.exitCleanupFn = () => {
@@ -201,7 +227,6 @@ export class AgentZipDaemonClient {
             stdio: ["pipe", "pipe", "pipe"],
             windowsHide: true,
         });
-        this.hasStarted = true;
         this.child = proc;
         this.buffer = "";
         this.lastStderr = "";
@@ -315,6 +340,12 @@ export class AgentZipDaemonClient {
 
     public async query(params: QueryParams): Promise<QueryResult> {
         return this.call<QueryResult>({ op: "query", ...params });
+    }
+
+    public async failures(artifactId: number, offset: number, budget: number, view: "examples" | "index" | "auto" | "counts" = "examples"): Promise<FailurePage> {
+        return this.call<FailurePage>({
+            op: "failure_groups", artifact_id: artifactId, offset, budget_bytes: budget, view,
+        });
     }
 
     public async stats(): Promise<SessionStatsResult> {
