@@ -1,79 +1,87 @@
 1
-00:00:00,000 --> 00:00:03,000
-Thousands of test lines can flood your coding agent’s context.
+00:00:00,000 --> 00:00:01,917
+You typed one word. “Continue.”
 
 2
-00:00:03,000 --> 00:00:06,750
-In one benchmark, TracePocket cut input tokens by 82%.
+00:00:01,917 --> 00:00:03,583
+Why is your context almost full?
 
 3
-00:00:06,750 --> 00:00:08,500
-Two runs. One failure each.
+00:00:03,583 --> 00:00:07,333
+In one benchmark, TracePocket cut input tokens by 82%.
 
 4
-00:00:08,500 --> 00:00:09,875
-Did your fix work?
+00:00:07,333 --> 00:00:09,542
+Old file contents, search results and logs
 
 5
-00:00:09,875 --> 00:00:11,875
-TracePocket keeps the log locally.
+00:00:09,542 --> 00:00:11,375
+can ride along with your next message.
 
 6
-00:00:11,875 --> 00:00:13,917
-The model gets a 4 KiB preview.
+00:00:11,375 --> 00:00:12,958
+Watch this code search.
 
 7
-00:00:13,917 --> 00:00:15,375
-Look up login by name.
+00:00:12,958 --> 00:00:15,125
+One word returns over 700 lines.
 
 8
-00:00:15,375 --> 00:00:17,167
-Line 42 shows a 401.
+00:00:15,125 --> 00:00:17,292
+TracePocket keeps the results locally.
 
 9
-00:00:17,167 --> 00:00:19,375
-Compare runs. Login now passes.
+00:00:17,292 --> 00:00:19,500
+The model sees a preview under 4 KiB.
 
 10
-00:00:19,375 --> 00:00:20,917
-But logout just broke.
+00:00:19,500 --> 00:00:21,750
+The size limit is missing from the preview.
 
 11
-00:00:20,917 --> 00:00:24,083
-No test reruns. No extra model calls for these checks.
+00:00:21,750 --> 00:00:23,875
+Look it up by archive ID and keyword.
 
 12
-00:00:24,083 --> 00:00:26,750
-On 17 real logs, stock Pi and TracePocket
+00:00:23,875 --> 00:00:26,042
+There it is. 64 MiB.
 
 13
-00:00:26,750 --> 00:00:28,083
-both got every answer right.
+00:00:26,042 --> 00:00:28,833
+The lookup returned just 189 bytes.
 
 14
-00:00:28,083 --> 00:00:31,333
-With caching off, input fell from 419,000 tokens
+00:00:28,833 --> 00:00:31,500
+On 17 real logs, stock Pi and TracePocket
 
 15
-00:00:31,333 --> 00:00:32,833
-to 75,000.
+00:00:31,500 --> 00:00:32,833
+both got every answer right.
 
 16
-00:00:32,833 --> 00:00:35,500
-The plugin used a smaller preview and two more calls.
+00:00:32,833 --> 00:00:36,083
+With caching off, input fell from 419,000 tokens
 
 17
-00:00:35,500 --> 00:00:38,833
-With equal preview budgets, both the plugin and BM25
+00:00:36,083 --> 00:00:37,583
+to 75,000.
 
 18
-00:00:38,833 --> 00:00:40,000
-got 23 right.
+00:00:37,583 --> 00:00:40,250
+The plugin used a smaller preview and two more calls.
 
 19
-00:00:40,000 --> 00:00:41,958
-TracePocket used four fewer calls.
+00:00:40,250 --> 00:00:43,583
+With equal preview budgets, both the plugin and BM25
 
 20
-00:00:41,958 --> 00:00:45,958
+00:00:43,583 --> 00:00:44,750
+got 23 right.
+
+21
+00:00:44,750 --> 00:00:46,708
+TracePocket used four fewer calls.
+
+22
+00:00:46,708 --> 00:00:50,708
 Find TracePocket on GitHub for Pi and DeepSeek Harness.

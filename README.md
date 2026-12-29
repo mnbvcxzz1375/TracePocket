@@ -6,7 +6,7 @@
 
 ![Pi shows that login recovered while logout broke](assets/overview-detail.svg)
 
-[Watch the 46-second demo](assets/demo/TracePocket-YouTube.mp4) · [Captions](assets/demo/TracePocket-en.srt) · [Package checks](docs/validation.md)
+[Watch the 51-second demo on context usage](assets/demo/TracePocket-YouTube.mp4) · [Captions](assets/demo/TracePocket-en.srt) · [Package checks](docs/validation.md)
 
 ## Install from GitHub
 
