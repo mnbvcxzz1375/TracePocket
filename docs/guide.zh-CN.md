@@ -2,6 +2,24 @@
 
 [English](guide.md) · [构建和测试](source.md)
 
+## 从 GitHub 安装
+
+[复制适合客户端的命令](../README.zh-CN.md#一条命令安装)。普通终端使用 `dsh`。在已配置好 `dsh` 命令的 pnpm 项目中也可以用 `pnpm dsh`，例如 [Harness 源码目录](https://deepseek-harness.github.io/deepseek-harness/en/develop/basic/publish)。不要在空目录里用 `pnpm dsh`。安装、验证与卸载都要选同一个配置，示例用 `web`。
+
+- [Pi](https://pi.dev/docs/latest/packages) 默认安装到用户目录。只装到当前项目可用 `pi install -l git:github.com/mnbvcxzz1375/TracePocket`，项目需受信任。重启或执行 `/reload`。卸载用 `pi remove git:github.com/mnbvcxzz1375/TracePocket`，项目安装要加 `-l`。
+- DSH 支持版本为 `0.4.0-rc.1`，需要 Node `^24.22.3 || >=26.13.1` 和 pnpm。卸载用 `dsh plugin --profile web remove dsh-tracepocket`。变更后重启对应配置。
+- 快速安装使用 Windows x64 或 Linux x64（glibc 2.30 及以上）的原生程序。首次启动程序前核对随包 SHA-256。该检查可以发现文件损坏，仍须信任安装来源。已有旧版时先卸载，避免重复加载。
+- 如需锁定本轮验证版本，Pi 在仓库名后加 `@6c53892445a9deb971309c42205d94e2691e370a`，DSH 在仓库名后加 `#6c53892445a9deb971309c42205d94e2691e370a`。
+
+## 从源码构建
+
+其他架构或希望自行编译时，先克隆仓库并进入目录。以下步骤也适用于制作单平台离线包。
+
+```sh
+git clone https://github.com/mnbvcxzz1375/TracePocket.git
+cd TracePocket
+```
+
 在目标机器准备 Node 24.22.3+、npm、Rust、Cargo 和 C 工具链。Windows 用 MSVC Build Tools。在可信仓库根目录依次执行 `npm ci --ignore-scripts` 和 `npm run pack:plugins`。两个插件包与校验和生成在 dist 下。构建产物分系统和架构，不能直接跨平台复制。
 
 ## Pi

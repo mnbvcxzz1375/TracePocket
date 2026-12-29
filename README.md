@@ -8,19 +8,31 @@
 
 [Watch the 46-second demo](assets/demo/TracePocket-YouTube.mp4) · [Captions](assets/demo/TracePocket-en.srt) · [Package checks](docs/validation.md)
 
-## Try it
+## Install from GitHub
 
-Use Node 24.22.3+, Git, Rust, Cargo and a native C toolchain. Pi also needs Bash and ripgrep. Build once on the target machine.
+Choose one command for your client. TracePocket includes native programs for Windows x64 and Linux x64 (glibc 2.30+). Review the source before installing. No local Rust build is needed on these platforms.
+
+Tested with Pi 1.5.1 and DSH 0.4.0-rc.1. Use Node 24.22.3 or later in the 24.x line. [Versions, source builds and removal](docs/guide.md)
+
+**Pi** (requires Git, npm, Bash and ripgrep)
 
 ```sh
-git clone https://github.com/mnbvcxzz1375/TracePocket.git
-cd TracePocket
-npm ci --ignore-scripts
-npm run pack:plugins
+pi install git:github.com/mnbvcxzz1375/TracePocket
 ```
 
-- **Pi** — Try `pi -ne -e ./pi_extension/agentzip-truncation/diagnostics.ts` or register this checkout with `pi install -l ./`. The diagnostic preset selects linked evidence. The lower-level `index.ts` still defaults to BM25.
-- **DeepSeek Harness** — Run `dsh plugin --profile demo add ./dist/dsh-tracepocket-0.2.0.tgz` and restart that profile. Use `tracepocket_read` to search retained text. The slash commands below are specific to Pi.
+**DeepSeek Harness** (requires pnpm, replace `web` with your active profile)
+
+```sh
+dsh plugin --profile web add github:mnbvcxzz1375/TracePocket
+```
+
+If you launch Harness with `pnpm dsh` from its source checkout, use this form instead.
+
+```sh
+pnpm dsh plugin --profile web add github:mnbvcxzz1375/TracePocket
+```
+
+Restart the client or profile. Check `pi list` for the Git source or `dsh --profile web --dump-config` for the `dsh-tracepocket` layer. DSH uses `tracepocket_read`. The slash commands below are specific to Pi.
 
 ## Find the line in Pi
 

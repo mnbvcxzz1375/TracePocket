@@ -30,3 +30,9 @@ node --test dsh.test.mjs
 ```
 
 The two scripts are [packed-pi.mjs](../test/packed-pi.mjs) and [dsh.test.mjs](../test/dsh.test.mjs). Use disposable profiles for discovery checks. No model credentials are required.
+
+## Git install checks / GitHub 直装验收
+
+On Windows x64, fresh Pi and DSH profiles installed Git revision `6c53892`. Pi 1.5.1 discovered four commands via RPC. The installed extension returned a 4,087-byte preview and retrieved the requested literal. The DSH 0.4.0-rc.1 CLI and the `pnpm dsh` form in a project with the CLI available both added the bundle to separate `web` profiles. Both configuration dumps showed the layer. The installed DSH entry passed the native registry fixture and cross-agent isolation check. Removing the plugin preserved the base and web layers. Node 24.22.3 ran the plugin checks. The Pi install's npm subprocess used Node 24.17.0 and emitted an engine warning.
+
+Windows x64 已完成两端 GitHub 直装验收。Linux x64 随仓库提供的程序与上面 Debian 虚拟机验收包内的程序逐字节相同，本轮未在 Linux 上复测 Git 直装。尚未验证完整 DSH 模型对话。

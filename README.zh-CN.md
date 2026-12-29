@@ -8,19 +8,31 @@
 
 [观看 47 秒竖屏演示](assets/demo/TracePocket-Douyin.mp4) · [中文字幕](assets/demo/TracePocket-zh.srt) · [双端验收](docs/validation.md)
 
-## 试一次
+## 一条命令安装
 
-使用 Node 24.22.3+、Rust、Cargo、C 工具链及 Git。Pi 需要 Bash 和 ripgrep。先在仓库根目录构建，安装代码不会替你下载可执行文件。
+Windows x64 或 Linux x64（glibc 2.30+），无需本地编译 Rust。按你用的客户端选一条。插件会在本机运行原生程序，请先审阅来源。
+
+验证版本为 Pi 1.5.1 和 DSH 0.4.0-rc.1。推荐 Node 24.x，至少 24.22.3。[版本要求、其他平台编译与卸载](docs/guide.zh-CN.md)
+
+**Pi**（需要 Git、npm、Bash 和 ripgrep）
 
 ```sh
-git clone https://github.com/mnbvcxzz1375/TracePocket.git
-cd TracePocket
-npm ci --ignore-scripts
-npm run pack:plugins
+pi install git:github.com/mnbvcxzz1375/TracePocket
 ```
 
-- **Pi**　运行 `pi -ne -e ./pi_extension/agentzip-truncation/diagnostics.ts` 试用，或 `pi install -l ./` 注册到当前项目。诊断入口选择关联预览。原始 `index.ts` 的默认选择器仍为 BM25。
-- **DeepSeek Harness**　运行 `dsh plugin --profile demo add ./dist/dsh-tracepocket-0.2.0.tgz`，重启该配置。用 `tracepocket_read` 回查保留的文本。DSH 没有 Pi 的斜杠命令。
+**DeepSeek Harness**（需要 pnpm，把 `web` 换成你实际使用的配置名）
+
+```sh
+dsh plugin --profile web add github:mnbvcxzz1375/TracePocket
+```
+
+如果平时在 Harness 源码目录用 `pnpm dsh` 启动，改用下面这条即可。
+
+```sh
+pnpm dsh plugin --profile web add github:mnbvcxzz1375/TracePocket
+```
+
+重启对应客户端或配置。Pi 用 `pi list` 确认安装，DSH 用 `dsh --profile web --dump-config` 确认有 `dsh-tracepocket`。DSH 使用 `tracepocket_read` 回查，下面的斜杠命令只适用于 Pi。
 
 ## 在 Pi 里找到那一行
 

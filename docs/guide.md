@@ -2,6 +2,24 @@
 
 [中文](guide.zh-CN.md) · [Build and tests](source.md)
 
+## Direct Git install
+
+[Choose the command for your host](../README.md#install-from-github). Use `dsh` in an ordinary terminal. Use `pnpm dsh` in a pnpm project that provides that command, such as the [Harness source checkout](https://deepseek-harness.github.io/deepseek-harness/en/develop/basic/publish). The pnpm form requires a project manifest. Use the same profile for install, verification and removal. The examples use `web`.
+
+- [Pi](https://pi.dev/docs/latest/packages) installs for the user by default. For a trusted project only, use `pi install -l git:github.com/mnbvcxzz1375/TracePocket`. Restart or run `/reload`. Remove with `pi remove git:github.com/mnbvcxzz1375/TracePocket`, adding `-l` for a project install.
+- DSH requires `0.4.0-rc.1`, Node `^24.22.3 || >=26.13.1` and pnpm. Remove with `dsh plugin --profile web remove dsh-tracepocket`. Restart the affected profile after changes.
+- Direct installs use prebuilt Windows x64 or Linux x64 (glibc 2.30+) programs. The launcher checks SHA-256 against the bundled manifest before starting a prebuild. This checks file integrity. You still need to trust the source. Remove older copies before switching install methods.
+- To pin the tested revision, append `@6c53892445a9deb971309c42205d94e2691e370a` to the Pi source or `#6c53892445a9deb971309c42205d94e2691e370a` to the DSH source.
+
+## Build from source
+
+For other architectures or local builds, clone the repository and enter its directory. You can also use this path to produce platform-specific offline packages.
+
+```sh
+git clone https://github.com/mnbvcxzz1375/TracePocket.git
+cd TracePocket
+```
+
 From a trusted checkout on the intended machine, install Node 24.22.3+, npm, Rust stable, Cargo and a C toolchain. On Windows use MSVC Build Tools. Run `npm ci --ignore-scripts` then `npm run pack:plugins`. No release download is needed. The two packages are built for the local OS and CPU. Check the hashes in `dist/SHA256SUMS`.
 
 ## Pi
